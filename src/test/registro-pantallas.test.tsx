@@ -5,6 +5,7 @@ import { VoiceCapture } from "@/components/VoiceCapture";
 import { ResumenCuenta } from "@/components/ResumenCuenta";
 import { DeudaCard } from "@/components/DeudaCard";
 import { VersionesRegistro } from "@/components/VersionesRegistro";
+import { PreciosCard } from "@/components/PreciosCard";
 import { conectarRegistro, restoreState, useStore, type State } from "@/lib/store";
 import {
   aplicarCambios,
@@ -77,6 +78,48 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Registro y resumen desde sus controles", () => {
+  it("actualiza los precios sin editar cuando llega una revisión más reciente", () => {
+    fijar({ precios: { base: 8000, recargoEncargo: 2000, descuentoRemate: 3000 } });
+    render(<PreciosCard />);
+    mocks.revision = 2;
+    act(() => fijar({ precios: { base: 9000, recargoEncargo: 2500, descuentoRemate: 1000 } }));
+    expect(screen.getByRole("textbox", { name: /Precio general/ })).toHaveValue("9000");
+    expect(screen.getByRole("textbox", { name: /Recargo por encargo/ })).toHaveValue("2500");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar precios" }));
+    expect(despachar).toHaveBeenLastCalledWith(
+      { tipo: "precios", precios: { base: 9000, recargoEncargo: 2500, descuentoRemate: 1000 } },
+      { "precios:tienda": 2 },
+    );
+  });
+
+  it("conserva el borrador y su revisión al editar mientras otro dispositivo cambia precios", () => {
+    fijar({ precios: { base: 8000, recargoEncargo: 2000, descuentoRemate: 3000 } });
+    render(<PreciosCard />);
+    fireEvent.change(screen.getByRole("textbox", { name: /Precio general/ }), {
+      target: { value: "9500" },
+    });
+    mocks.revision = 2;
+    act(() => fijar({ precios: { base: 9000, recargoEncargo: 2000, descuentoRemate: 3000 } }));
+    expect(screen.getByRole("textbox", { name: /Precio general/ })).toHaveValue("9500");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar precios" }));
+    expect(despachar).toHaveBeenLastCalledWith(
+      { tipo: "precios", precios: { base: 9500, recargoEncargo: 2000, descuentoRemate: 3000 } },
+      { "precios:tienda": 1 },
+    );
+  });
+
+  it("vuelve a recibir precios de la nube después de guardar su propio cambio", () => {
+    fijar({ precios: { base: 8000, recargoEncargo: 2000, descuentoRemate: 3000 } });
+    render(<PreciosCard />);
+    fireEvent.change(screen.getByRole("textbox", { name: /Precio general/ }), {
+      target: { value: "8500" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar precios" }));
+    mocks.revision = 3;
+    act(() => fijar({ precios: { base: 9000, recargoEncargo: 2000, descuentoRemate: 3000 } }));
+    expect(screen.getByRole("textbox", { name: /Precio general/ })).toHaveValue("9000");
+  });
+
   it("un abono dictado con varias cuentas exige elegir cuál recibió el pago", async () => {
     fijar({
       clientes: [{ id: "ana", nombre: "Ana María" }],
