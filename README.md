@@ -24,19 +24,21 @@ _PaMaRa AyN es el negocio de mi mamá. PaMaRa Bodega es la aplicación que desar
 
 ## Por qué lo hice
 
+PaMaRa Bodega reúne el catálogo público y la gestión diaria del negocio: ventas, existencias, fiados, abonos y encargos. La administración conserva versiones de sus registros, detecta cambios incompatibles entre dispositivos y prepara resúmenes de cuenta para compartir después de revisarlos.
+
 En PaMaRa AyN se venden principalmente perfumes y también otros productos. Entre encargos, fiados, abonos y existencias, quería que mi mamá pudiera revisar todo desde su teléfono sin depender de conversaciones antiguas o de recordar cada movimiento.
 
 Por eso separé dos experiencias: **Bodega**, donde la administradora registra y corrige, y **Boutique**, donde una persona puede explorar el catálogo y preparar una consulta por WhatsApp. La IA ayuda a interpretar voz, texto o fotografías, pero **no debería guardar una operación sin revisión humana**.
 
 ## Dos experiencias, un mismo inventario
 
-| **Bodega · administración**                                           | **Boutique · consulta pública**                      |
-| --------------------------------------------------------------------- | ---------------------------------------------------- |
-| Registrar fiados, abonos, cuotas y encargos                           | Explorar perfumes y otros productos publicados       |
-| Contar y ajustar existencias, por formulario o captura asistida       | Revisar precio calculado, stock y disponibilidad     |
-| Definir precios y decidir qué producto se muestra                     | Preparar una bolsa con productos y cantidades        |
-| Crear collages cuadrados y verticales con hasta seis perfumes          | Conocer los frascos y estuches de cada presentación  |
-| Utilizar una sesión autorizada para sincronizar productos y respaldos | Abrir WhatsApp con un mensaje de pedido ya redactado |
+| **Bodega · administración**                                     | **Boutique · consulta pública**                      |
+| --------------------------------------------------------------- | ---------------------------------------------------- |
+| Registrar ventas, fiados, abonos, cuotas y encargos             | Explorar perfumes y otros productos publicados       |
+| Contar y ajustar existencias, por formulario o captura asistida | Revisar precio calculado, stock y disponibilidad     |
+| Definir precios y decidir qué producto se muestra               | Preparar una bolsa con productos y cantidades        |
+| Crear collages cuadrados y verticales con hasta seis perfumes   | Conocer los frascos y estuches de cada presentación  |
+| Revisar conflictos, recuperar versiones y compartir cuentas     | Abrir WhatsApp con un mensaje de pedido ya redactado |
 
 La **Boutique no procesa pagos ni confirma ventas**. La comuna se incluye en la consulta, pero el costo de entrega se acuerda fuera de la aplicación: **no existe un cotizador de despacho implementado**.
 
@@ -50,8 +52,8 @@ flowchart LR
     C --> D["Boutique<br/>catálogo público"]
     D --> E["Bolsa y comuna"]
     E --> F["WhatsApp<br/>consulta al negocio"]
-    A --> G["Fiados y encargos<br/>estado local"]
-    G --> H[("Respaldo JSON<br/>por cuenta")]
+    A --> G["Ventas, pagos y encargos<br/>por cuenta"]
+    G --> H[("Operaciones y versiones<br/>PostgreSQL")]
     H -. "No es una venta<br/>automática" .-> F
     classDef user fill:#f7edf2,stroke:#875270,color:#352c36;
     classDef store fill:#eff3f8,stroke:#657d95,color:#263445;
@@ -65,20 +67,22 @@ Los pedidos que llegan por WhatsApp se atienden fuera del sistema y se registran
 
 ## Estado real del proyecto
 
-| Estado                        | Qué representa actualmente                                                                                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Implementado en código**    | Web con Bodega protegida por sesión y rol, inventario y precios en tablas Supabase, respaldos JSON por cuenta, Boutique pública, WhatsApp y captura asistida por Groq    |
-| **En validación**             | Operación diaria en teléfonos, conflictos de sincronización, seguridad del alta de administrador, permisos de notificaciones y funcionamiento de APK Android beta        |
-| **Propuesto o no acreditado** | Cálculo de tarifas de entrega, pedidos confirmados dentro de la web, sincronización sin conflictos entre varios administradores y funcionamiento independiente de la red |
+| Estado                     | Qué representa actualmente                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Implementado en código** | Bodega con sesión y rol, operaciones transaccionales, detección de conflictos, historial, recuperación por registro, resumen de cuenta, Boutique y captura asistida |
+| **En validación**          | Uso diario con la administradora, recuperación en sus dispositivos, permisos de notificaciones y APK Android beta                                                   |
+| **Próximos alcances**      | Tarifas de entrega, pedidos confirmados desde la Boutique y operación para varias tiendas                                                                           |
 
-**Implementado** significa que existe una ruta o función comprobable en el repositorio; **no implica** que todas las integraciones estén configuradas ni que se hayan validado en condiciones reales.
+Las pruebas cubren reglas, pantallas y transacciones PostgreSQL. El pilotaje con la administradora completa la revisión de Google, archivos compartidos, avisos y uso en su teléfono.
 
 <details>
 <summary><strong>¿Qué se sincroniza y qué sigue siendo una limitación?</strong></summary>
 
-- **Productos y precios:** se leen/escriben en tablas compartidas (`productos` y `ajustes_tienda`) y la aplicación usa Realtime para detectar cambios.
-- **Fiados, encargos y teléfonos:** forman parte de un estado local en `localStorage`; con sesión se respalda como **snapshot JSON** en `backups`.
-- **Conflictos:** la restauración del snapshot completo puede sobrescribir cambios; el flujo de productos tampoco es una edición concurrente transaccional demostrada.
+- **Productos y precios:** la Boutique lee `productos` y `ajustes_tienda`, actualizados dentro de las operaciones de Bodega.
+- **Ventas, cobros y contactos:** se guardan por cuenta, con copia local y operaciones pendientes persistentes.
+- **Conflictos:** cada operación declara las revisiones que conoce. Si cambiaron, se conserva el intento para revisar antes de guardar.
+- **Recuperación:** una versión anterior se recupera mediante otro cambio, conservando el historial y los pagos posteriores.
+- **Resumen de cuenta:** texto revisable para WhatsApp, descarga y opción de imprimir o guardar como PDF.
 - **Visibilidad:** la Boutique solo debe consultar productos publicados; los campos de cobros y teléfonos no pertenecen a su respuesta.
 - **Android:** la APK TWA abre la web alojada. No contiene un backend ni una aplicación de inventario autónoma sin conexión.
 
@@ -88,14 +92,14 @@ Los pedidos que llegan por WhatsApp se atienden fuera del sistema y se registran
 
 ## Tecnología y estructura
 
-| Pieza            | Implementación                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| Interfaz         | React 19, TypeScript, TanStack Start, Vite y Tailwind CSS                                        |
-| Reglas           | `src/lib/store.ts`, proyección de Boutique y lógica de movimientos                               |
-| Estado local     | `localStorage` para el trabajo de la administradora                                              |
-| Nube             | Supabase Auth/PostgreSQL: `productos`, `ajustes_tienda`, `backups`, `push_tokens` y `user_roles` |
-| Captura asistida | Groq con transcripción, interpretación y análisis de fotografías; confirmación humana            |
-| Distribución     | Web con servidor y Android **beta** mediante Trusted Web Activity                                |
+| Pieza            | Implementación                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| Interfaz         | React 19, TypeScript, TanStack Start, Vite y Tailwind CSS                                    |
+| Reglas           | `src/lib/store.ts`, proyección de Boutique y lógica de movimientos                           |
+| Estado local     | `localStorage` para el trabajo de la administradora                                          |
+| Nube             | Supabase Auth/PostgreSQL: registros versionados, catálogo publicado, cuentas, avisos y roles |
+| Captura asistida | Groq con transcripción, interpretación y análisis de fotografías; confirmación humana        |
+| Distribución     | Web con servidor y Android **beta** mediante Trusted Web Activity                            |
 
 <details>
 <summary><strong>Explorar el mapa de arquitectura</strong></summary>
@@ -103,9 +107,11 @@ Los pedidos que llegan por WhatsApp se atienden fuera del sistema y se registran
 ```mermaid
 flowchart TB
     B["Bodega · React"] --> Local[("Estado local")]
-    B --> Sync["Sincronización de productos"]
-    Sync --> DB[("Supabase · productos / ajustes")]
-    B --> Backup[("Supabase · backups")]
+    B --> Sync["Cola de operaciones por cuenta"]
+    Sync --> Registro["Servidor: autorización y reglas"]
+    Registro --> Versiones[("PostgreSQL: registros y versiones")]
+    Versiones --> DB[("Proyección de productos y precios")]
+    Versiones --> Backup[("Proyección privada para avisos")]
     B --> IA["Funciones servidor · Groq"]
     Tienda["Boutique · pública"] --> F["Lectura pública de catálogo"]
     F --> DB

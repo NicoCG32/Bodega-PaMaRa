@@ -64,6 +64,13 @@
       "when": 1794622186434,
       "tag": "0008_ficha_stats_privada",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796338340439,
+      "tag": "0009_registro_versionado",
+      "breakpoints": true
     }
   ]
 }

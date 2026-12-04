@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { Camera, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { subirFoto, verFoto } from "@/lib/fotos";
 import { BodegaCapture } from "@/components/BodegaCapture";
+import { VentaForm } from "@/components/VentaForm";
+import { VersionesRegistro } from "@/components/VersionesRegistro";
+import { capturarVersiones } from "@/lib/cloudSync";
+import { intentar } from "@/lib/registro-ui";
 import { CrearTrend, PanelAnuncio, PublicarStock } from "@/components/Promocion";
 import { anuncioIndividual } from "@/lib/anuncios";
 import {
@@ -248,9 +252,16 @@ function Tarjeta({ p }: { p: Producto }) {
   const [abierta, setAbierta] = useState(false);
   const [editar, setEditar] = useState(false);
   const [anuncio, setAnuncio] = useState(false);
+  const [venta, setVenta] = useState(false);
   const dias = diasQuieto(p);
   const v = precioVenta(p, precios);
   const remate = v.estado === "remate";
+  if (venta)
+    return (
+      <li>
+        <VentaForm productoInicial={p.codigo} onListo={() => setVenta(false)} />
+      </li>
+    );
   if (editar)
     return (
       <li>
@@ -273,9 +284,9 @@ function Tarjeta({ p }: { p: Producto }) {
       </button>
       <div className="mt-3 flex items-center gap-3">
         <button
-          onClick={() => actions.ajustarStock(p.codigo, -1)}
+          onClick={() => setVenta(true)}
           disabled={p.stock <= 0}
-          aria-label="Vendí uno (quitar uno)"
+          aria-label="Registrar venta de este producto"
           className="flex h-16 w-20 shrink-0 items-center justify-center rounded-2xl bg-secondary disabled:opacity-40"
         >
           <Minus className="size-8" />
@@ -287,7 +298,9 @@ function Tarjeta({ p }: { p: Producto }) {
           </p>
         </div>
         <button
-          onClick={() => actions.ajustarStock(p.codigo, 1)}
+          onClick={() =>
+            intentar(() => actions.ajustarStock(p.codigo, 1), "Llegada guardada en este teléfono.")
+          }
           aria-label="Llegó uno (sumar uno)"
           className="flex h-16 w-20 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground"
         >
@@ -322,7 +335,7 @@ function Tarjeta({ p }: { p: Producto }) {
               <Pencil className="size-5" /> Editar / precio
             </button>
             <button
-              onClick={() => actions.toggleBoutique(p.codigo)}
+              onClick={() => intentar(() => actions.toggleBoutique(p.codigo))}
               aria-pressed={p.enBoutique !== false}
               className={`min-h-14 rounded-2xl font-bold ${p.enBoutique !== false ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}
             >
@@ -340,6 +353,7 @@ function Tarjeta({ p }: { p: Producto }) {
           {anuncio && (
             <PanelAnuncio texto={anuncioIndividual(p)} onClose={() => setAnuncio(false)} />
           )}
+          <VersionesRegistro clave={`producto:${p.codigo}`} />
         </div>
       )}
     </li>
@@ -355,6 +369,7 @@ function Editor({
   p?: Producto;
   onClose: () => void;
 }) {
+  const { productos } = useStore();
   const [codigo, setCodigo] = useState(p && !esOtro(p) ? p.codigo : "");
   const [nombre, setNombre] = useState(p?.nombre ?? "");
   const [inspiracion, setInspiracion] = useState(p?.inspiracion ?? "");
@@ -367,6 +382,8 @@ function Editor({
   const [notas, setNotas] = useState(p?.notas ?? "");
   const [vista, setVista] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
+  const [versiones] = useState(() => capturarVersiones(`producto:${p?.codigo ?? ""}`));
+  const [motivoStock, setMotivoStock] = useState("");
   useEffect(() => {
     if (foto && !vista) void verFoto(foto).then(setVista);
   }, [foto, vista]);
@@ -410,36 +427,52 @@ function Editor({
   const campo = "h-12 w-full rounded-2xl border-2 border-input bg-background px-4 text-lg";
 
   function guardar() {
-    const st = Math.max(0, parseInt(stock) || 0);
-    const pr = parseInt(precio.replace(/\D/g, "")) || undefined;
+    if (!stock.trim()) return alert("Escribe las unidades que hay en bodega.");
+    const st = Number(stock);
+    const pr = precio.trim() ? Number(precio) : undefined;
     let key = p?.codigo ?? "";
     if (subiendo) return alert("Espera un momento, la foto se está subiendo.");
     if (tipo === "perfume") {
       const c = normCodigo(codigo);
       if (!/^[HMT]-\d+$/.test(c)) return alert("Escribe un código como H-05, M-12 o T-03.");
-      if (p && c !== p.codigo) actions.borrarProducto(p.codigo);
+      if (p && c !== p.codigo)
+        return alert(
+          "El código identifica su historial. Crea otro producto para usar un código diferente.",
+        );
       key = c;
     } else {
       if (!nombre.trim()) return alert("Escribe el nombre del producto.");
       if (!key) key = "O-" + uid();
     }
     const hoyStr = new Date().toISOString().slice(0, 10);
-    actions.upsertProducto({
-      codigo: key,
-      tipo,
-      nombre: nombre.trim(),
-      inspiracion: inspiracion.trim() || undefined,
-      version: version.trim() || undefined,
-      categoria: categoria.trim() || undefined,
-      precio: pr,
-      foto,
-      descripcion: descripcion.trim() || undefined,
-      notas: tipo === "perfume" ? notas.trim() || undefined : undefined,
-      stock: st,
-      fechaIngreso: st > 0 ? (p?.stock ? (p.fechaIngreso ?? hoyStr) : hoyStr) : p?.fechaIngreso,
-      ultimaVenta: p?.ultimaVenta,
-    });
-    onClose();
+    if (!p && productos.some((x) => x.codigo === key))
+      return alert("Este producto ya existe. Abre su ficha y elige Editar.");
+    const ok = intentar(
+      () =>
+        actions.upsertProducto(
+          {
+            codigo: key,
+            tipo,
+            nombre: nombre.trim(),
+            inspiracion: inspiracion.trim() || undefined,
+            version: version.trim() || undefined,
+            categoria: categoria.trim() || undefined,
+            precio: pr,
+            foto,
+            descripcion: descripcion.trim() || undefined,
+            notas: tipo === "perfume" ? notas.trim() || undefined : undefined,
+            stock: st,
+            fechaIngreso:
+              st > 0 ? (p?.stock ? (p.fechaIngreso ?? hoyStr) : hoyStr) : p?.fechaIngreso,
+            ultimaVenta: p?.ultimaVenta,
+            enBoutique: p?.enBoutique,
+          },
+          p ? versiones : undefined,
+          motivoStock.trim() || undefined,
+        ),
+      "Producto guardado en este teléfono.",
+    );
+    if (ok) onClose();
   }
 
   return (
@@ -523,12 +556,34 @@ function Editor({
           />
         </label>
       </div>
+      {p && Number(stock) !== p.stock && (
+        <label className="block font-semibold">
+          Motivo del ajuste de existencias
+          <textarea
+            className={campo + " h-auto py-3"}
+            minLength={3}
+            maxLength={500}
+            value={motivoStock}
+            onChange={(e) => setMotivoStock(e.target.value)}
+          />
+        </label>
+      )}
       <div className="flex gap-2">
         {p && (
           <button
-            onClick={() =>
-              confirm("¿Borrar este producto?") && (actions.borrarProducto(p.codigo), onClose())
-            }
+            onClick={() => {
+              const motivo = prompt(
+                "Motivo para retirar este producto (debe tener cero existencias):",
+              );
+              if (
+                motivo !== null &&
+                intentar(
+                  () => actions.borrarProducto(p.codigo, motivo),
+                  "Producto retirado con historial.",
+                )
+              )
+                onClose();
+            }}
             aria-label="Borrar"
             className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-destructive"
           >

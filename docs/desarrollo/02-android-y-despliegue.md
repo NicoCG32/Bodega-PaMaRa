@@ -37,6 +37,8 @@ El APK y el programador de avisos continúan apuntando al alojamiento original h
 
 ## Configuración existente
 
+Para publicar la sincronización versionada, instalar primero la migración `0009_registro_versionado.sql` en el backend y comprobar permisos. Su instalación es aditiva; la primera lectura privada del código nuevo conserva los respaldos originales y activa el registro. Publicar el mismo código en el backend de Lovable y el paralelo de Vercel, actualizar las pestañas abiertas y revisar los datos anteriores antes de registrar movimientos. Las escrituras de pestañas antiguas se rechazan después de activar el cambio.
+
 Según `android/release.properties` y archivos Gradle:
 
 - Identificador: `app.lovable.pamara_bodega`.

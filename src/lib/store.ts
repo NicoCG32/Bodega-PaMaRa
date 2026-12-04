@@ -1,13 +1,26 @@
 import { useSyncExternalStore } from "react";
 import { PERFUMES } from "./perfumes";
+import type { Cliente, Venta, MovimientoStock, Comando } from "./registro";
 
-export type Cuota = { id: string; monto: number; fecha: string; pagada: boolean };
+export type Cuota = { id: string; monto: number; fecha: string; pagada: boolean; abonado?: number };
 export type Deuda = {
   id: string;
   cliente: string;
   codigo: string;
   total: number;
-  abonos: { monto: number; fecha: string }[];
+  abonos: {
+    id?: string;
+    monto: number;
+    fecha: string;
+    registrado?: string;
+    anulado?: boolean;
+    corrigeA?: string;
+    motivo?: string;
+    inicial?: boolean;
+  }[];
+  clienteId?: string;
+  ventaId?: string;
+  anulada?: boolean;
   cuotas: Cuota[];
   creada: string;
 };
@@ -22,6 +35,8 @@ export type Encargo = {
   creada: string;
   /** Precio acordado (dictado o calculado). */
   precio?: number | undefined;
+  anulado?: boolean;
+  ventaId?: string;
 };
 export type Producto = {
   /** Unique key: H-NN/M-NN/T-NN for perfumes, O-xxxx for other products. */
@@ -110,6 +125,10 @@ export function precioVenta(p: Producto, cfg: Precios = PRECIOS_INICIALES) {
 }
 
 export type State = {
+  clientes?: Cliente[];
+  ventas?: Venta[];
+  movimientos?: MovimientoStock[];
+  productosEliminados?: string[];
   precios?: Precios;
   deudas: Deuda[];
   encargos: Encargo[];
@@ -119,7 +138,7 @@ export type State = {
 };
 
 /** Adds every official fragrance (stock 0) and fills missing names; never changes stock or user edits. */
-export function conCatalogo(productos: Producto[]): Producto[] {
+export function conCatalogo(productos: Producto[], eliminados: string[] = []): Producto[] {
   const porCodigo = new Map(productos.map((p) => [p.codigo, p]));
   const out = productos.map((p) => {
     const ref = PERFUMES.find(([c]) => c === p.codigo);
@@ -128,7 +147,7 @@ export function conCatalogo(productos: Producto[]): Producto[] {
       : p;
   });
   for (const [codigo, frag, marca] of PERFUMES)
-    if (!porCodigo.has(codigo))
+    if (!porCodigo.has(codigo) && !eliminados.includes(codigo))
       out.push({
         codigo,
         nombre: `${frag} · ${marca}`,
@@ -139,7 +158,6 @@ export function conCatalogo(productos: Producto[]): Producto[] {
   return out;
 }
 
-const KEY = "pamara-ayn-v1";
 const empty: State = { deudas: [], encargos: [], productos: [], telefonos: {}, actualizado: "" };
 let state: State = empty;
 let loaded = false;
@@ -149,19 +167,12 @@ function load() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) state = { ...empty, ...JSON.parse(raw) };
-    state = { ...state, productos: conCatalogo(state.productos) };
+    // The previous key stays untouched until its owner reviews the import.
+    // Account caches and pending operations are persisted by the sync engine.
+    state = { ...state, productos: conCatalogo(state.productos, state.productosEliminados) };
   } catch {
     /* ignore */
   }
-}
-
-function set(fn: (s: State) => State) {
-  load();
-  state = { ...fn(state), actualizado: new Date().toISOString() };
-  localStorage.setItem(KEY, JSON.stringify(state));
-  listeners.forEach((l) => l());
 }
 
 /** Current state (for cloud backup). */
@@ -180,8 +191,7 @@ export function subscribe(l: () => void) {
 export function restoreState(s: Partial<State>) {
   load();
   state = { ...empty, ...s };
-  state = { ...state, productos: conCatalogo(state.productos) };
-  localStorage.setItem(KEY, JSON.stringify(state));
+  state = { ...state, productos: conCatalogo(state.productos, state.productosEliminados) };
   listeners.forEach((l) => l());
 }
 
@@ -199,18 +209,23 @@ export function useStore(): State {
   );
 }
 
-export const uid = () => Math.random().toString(36).slice(2, 10);
-export const hoy = () => new Date().toISOString().slice(0, 10);
+export const uid = () => crypto.randomUUID();
+export const hoy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
 export const clp = (n: number) => "$" + Math.round(n).toLocaleString("es-CL");
 
 export function saldo(d: Deuda) {
-  return Math.max(0, d.total - d.abonos.reduce((a, b) => a + b.monto, 0));
+  return d.anulada
+    ? 0
+    : Math.max(0, d.total - d.abonos.filter((b) => !b.anulado).reduce((a, b) => a + b.monto, 0));
 }
 
 /** Next unpaid installment, or null. */
 export function proximaCuota(d: Deuda): Cuota | null {
   return (
-    [...d.cuotas].filter((c) => !c.pagada).sort((a, b) => a.fecha.localeCompare(b.fecha))[0] ?? null
+    [...d.cuotas]
+      .filter((c) => !c.pagada)
+      .sort((a, b) => a.fecha.localeCompare(b.fecha))
+      .map((c) => ({ ...c, monto: c.monto - (c.abonado ?? 0) }))[0] ?? null
   );
 }
 
@@ -223,109 +238,52 @@ export function normCodigo(c: string) {
   return m ? `${letra}-${(m[2] ?? "").padStart(2, "0")}` : c.toUpperCase().trim();
 }
 
+let enviar: (comando: Comando, versiones?: Record<string, number>) => string = () => {
+  throw new Error("Espera a que termine de abrir tu cuenta.");
+};
+export function conectarRegistro(fn: typeof enviar) {
+  enviar = fn;
+}
+const encargoActual = (id: string) => {
+  const e = getState().encargos.find((x) => x.id === id);
+  if (!e) throw new Error("No se encontró el encargo.");
+  return e;
+};
 export const actions = {
-  addDeuda(d: Omit<Deuda, "id" | "creada">) {
-    set((s) => ({ ...s, deudas: [{ ...d, id: uid(), creada: hoy() }, ...s.deudas] }));
+  ejecutar: (comando: Comando, versiones?: Record<string, number>) => enviar(comando, versiones),
+  registrarVenta: (datos: Omit<Extract<Comando, { tipo: "venta" }>, "tipo">) =>
+    enviar({ tipo: "venta", ...datos }),
+  abonar: (id: string, monto: number) => enviar({ tipo: "abono", deudaId: id, monto }),
+  setPrecios: (precios: Precios, versiones?: Record<string, number>) =>
+    enviar({ tipo: "precios", precios }, versiones),
+  borrarDeuda: (id: string, motivo: string) => enviar({ tipo: "anularDeuda", deudaId: id, motivo }),
+  addEncargo: (e: Omit<Encargo, "id" | "creada" | "entregado">) =>
+    enviar({ tipo: "encargo", encargo: { ...e, id: uid(), creada: hoy(), entregado: false } }),
+  toggleEncargo: (id: string) => {
+    const e = encargoActual(id);
+    if (e.ventaId) throw new Error("Corrige la venta vinculada para cambiar esta entrega.");
+    return enviar({ tipo: "encargo", encargo: { ...e, entregado: !e.entregado } });
   },
-  abonar(id: string, monto: number) {
-    set((s) => ({
-      ...s,
-      deudas: s.deudas.map((d) => {
-        if (d.id !== id) return d;
-        const abonos = [...d.abonos, { monto, fecha: hoy() }];
-        // mark installments as paid in order, while paid amount covers them
-        let pagado = abonos.reduce((a, b) => a + b.monto, 0);
-        const cuotas = [...d.cuotas]
-          .sort((a, b) => a.fecha.localeCompare(b.fecha))
-          .map((c) => {
-            if (pagado >= c.monto) {
-              pagado -= c.monto;
-              return { ...c, pagada: true };
-            }
-            pagado = 0;
-            return { ...c, pagada: false };
-          });
-        return { ...d, abonos, cuotas };
-      }),
-    }));
+  marcarLlego: (id: string, llego = true) =>
+    enviar({ tipo: "encargo", encargo: { ...encargoActual(id), llego } }),
+  borrarEncargo: (id: string, motivo: string) =>
+    enviar({ tipo: "borrarEncargo", encargoId: id, motivo }),
+  upsertProducto: (p: Producto, versiones?: Record<string, number>, motivo?: string) =>
+    enviar({ tipo: "producto", producto: p, motivo }, versiones),
+  ajustarStock: (
+    codigo: string,
+    delta: number,
+    motivo = delta > 0 ? "Llegada de mercadería" : "Ajuste de existencias",
+  ) => enviar({ tipo: "stock", codigo, delta, motivo }),
+  borrarProducto: (codigo: string, motivo: string) =>
+    enviar({ tipo: "borrarProducto", codigo, motivo }),
+  toggleBoutique: (codigo: string) => {
+    const p = getState().productos.find((x) => x.codigo === codigo);
+    if (!p) throw new Error("No se encontró el producto.");
+    return enviar({ tipo: "producto", producto: { ...p, enBoutique: p.enBoutique === false } });
   },
-  setPrecios(precios: Precios) {
-    set((s) => ({ ...s, precios }));
-  },
-  borrarDeuda(id: string) {
-    set((s) => ({ ...s, deudas: s.deudas.filter((d) => d.id !== id) }));
-  },
-  addEncargo(e: Omit<Encargo, "id" | "creada" | "entregado">) {
-    set((s) => ({
-      ...s,
-      encargos: [{ ...e, id: uid(), creada: hoy(), entregado: false }, ...s.encargos],
-    }));
-  },
-  toggleEncargo(id: string) {
-    set((s) => ({
-      ...s,
-      encargos: s.encargos.map((e) => (e.id === id ? { ...e, entregado: !e.entregado } : e)),
-    }));
-  },
-  marcarLlego(id: string, llego = true) {
-    set((s) => ({
-      ...s,
-      encargos: s.encargos.map((e) => (e.id === id ? { ...e, llego } : e)),
-    }));
-  },
-  borrarEncargo(id: string) {
-    set((s) => ({ ...s, encargos: s.encargos.filter((e) => e.id !== id) }));
-  },
-  upsertProducto(p: Producto) {
-    set((s) => {
-      const exists = s.productos.some((x) => x.codigo === p.codigo);
-      return {
-        ...s,
-        productos: exists
-          ? s.productos.map((x) => (x.codigo === p.codigo ? p : x))
-          : [...s.productos, p],
-      };
-    });
-  },
-  ajustarStock(codigo: string, delta: number) {
-    set((s) => {
-      const exists = s.productos.some((x) => x.codigo === codigo);
-      const productos = exists
-        ? s.productos.map((x) => {
-            if (x.codigo !== codigo) return x;
-            const stock = Math.max(0, x.stock + delta);
-            const n = { ...x, stock };
-            if (delta > 0 && (x.stock === 0 || !x.fechaIngreso)) n.fechaIngreso = hoy();
-            if (delta < 0 && x.stock > 0) n.ultimaVenta = hoy();
-            return n;
-          })
-        : [
-            ...s.productos,
-            {
-              codigo,
-              nombre: "",
-              stock: Math.max(0, delta),
-              tipo: "perfume" as const,
-              fechaIngreso: delta > 0 ? hoy() : undefined,
-            },
-          ];
-      return { ...s, productos };
-    });
-  },
-  borrarProducto(codigo: string) {
-    set((s) => ({ ...s, productos: s.productos.filter((p) => p.codigo !== codigo) }));
-  },
-  toggleBoutique(codigo: string) {
-    set((s) => ({
-      ...s,
-      productos: s.productos.map((p) =>
-        p.codigo === codigo ? { ...p, enBoutique: p.enBoutique === false } : p,
-      ),
-    }));
-  },
-  setTelefono(cliente: string, tel: string) {
-    set((s) => ({ ...s, telefonos: { ...s.telefonos, [cliente.toLowerCase()]: tel } }));
-  },
+  setTelefono: (cliente: string, telefono: string, versiones?: Record<string, number>) =>
+    enviar({ tipo: "telefono", cliente, telefono }, versiones),
 };
 
 export function whatsappLink(

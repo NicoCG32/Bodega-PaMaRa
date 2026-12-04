@@ -10,6 +10,7 @@ TanStack Start genera las rutas a partir de los archivos de esta carpeta.
 | `bodega.encargos.tsx`              | `/bodega/encargos`               | Encargos y entregas.                           |
 | `bodega.stock.tsx`                 | `/bodega/stock`                  | Productos y existencias.                       |
 | `bodega.promociones.tsx`           | `/bodega/promociones`            | Creador privado de collages.                   |
+| `bodega.historial.tsx`             | `/bodega/historial`              | Ventas, movimientos, versiones y recuperación. |
 | `bodega.ajustes.tsx`               | `/bodega/ajustes`                | Precios, respaldo y avisos.                    |
 | `api/public/jobs/recordatorios.ts` | `/api/public/jobs/recordatorios` | Endpoint de recordatorios con secreto de cron. |
 

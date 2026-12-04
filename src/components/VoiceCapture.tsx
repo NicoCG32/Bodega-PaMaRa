@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { avisarMotor } from "@/lib/motor";
 import { escucharNativo, transcribirConRespaldo, type Transcripciones } from "@/lib/vozNativa";
 import { transcribir, interpretar, type Interpretacion } from "@/lib/ai.functions";
+import { VentaForm } from "./VentaForm";
+import { intentar } from "@/lib/registro-ui";
 import {
   actions,
   clp,
@@ -18,6 +20,7 @@ import {
 } from "@/lib/store";
 
 const tipoLabel: Record<Interpretacion["tipo"], string> = {
+  venta: "Venta pagada",
   fiado: "Venta fiada",
   abono: "Pago recibido",
   encargo: "Nuevo encargo",
@@ -28,14 +31,20 @@ const tipoLabel: Record<Interpretacion["tipo"], string> = {
 export function VoiceCapture() {
   const tx = useServerFn(transcribir);
   const ai = useServerFn(interpretar);
-  const { deudas, productos, precios } = useStore();
+  const { deudas, productos, precios, clientes = [] } = useStore();
+  const nombreActual = (d: (typeof deudas)[number]) =>
+    clientes.find((c) => c.id === d.clienteId)?.nombre ?? d.cliente;
+  const cuentasPara = (nombre: string) =>
+    deudas.filter((d) => nombreActual(d).toLowerCase() === nombre.toLowerCase() && saldo(d) > 0);
   const [estado, setEstado] = useState<"idle" | "grabando" | "pensando">("idle");
   const [texto, setTexto] = useState("");
   const [escribir, setEscribir] = useState(false);
   const [res, setRes] = useState<Interpretacion | null>(null);
+  const [cuentaId, setCuentaId] = useState("");
   const [fuentes, setFuentes] = useState<Transcripciones | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+  const guardando = useRef(false);
 
   async function procesar(t: string, versiones?: Transcripciones) {
     setEstado("pensando");
@@ -44,6 +53,8 @@ export function VoiceCapture() {
       const r = await ai({ data: { texto: t, hoy: hoy(), ...versiones } });
       avisarMotor(r.motor);
       setRes(r);
+      guardando.current = false;
+      setCuentaId("");
       setTexto(r.texto_validado);
     } catch (e) {
       toast.error((e as Error).message);
@@ -92,50 +103,40 @@ export function VoiceCapture() {
   }
 
   function guardar() {
-    if (!res) return;
+    if (!res || guardando.current) return;
     const cliente = res.cliente?.trim() || "Sin nombre";
     const codigo = res.codigo ? normCodigo(res.codigo) : "";
-    if (res.tipo === "fiado") {
-      const total = res.total ?? 0;
-      const ini = res.abono_inicial ?? 0;
-      actions.addDeuda({
-        cliente,
-        codigo,
-        total,
-        abonos: ini > 0 ? [{ monto: ini, fecha: hoy() }] : [],
-        cuotas: res.cuotas.map((c) => ({
-          id: uid(),
-          monto: c.monto,
-          fecha: c.fecha,
-          pagada: false,
-        })),
-      });
-      if (codigo) actions.ajustarStock(codigo, -1);
-    } else if (res.tipo === "abono") {
-      const d = deudas.find(
-        (x) => x.cliente.toLowerCase() === cliente.toLowerCase() && saldo(x) > 0,
-      );
-      if (!d) {
-        toast.error(`No encontré una deuda de ${cliente}.`);
-        return;
+    if (res.tipo === "venta" || res.tipo === "fiado") return;
+    guardando.current = true;
+    const ok = intentar(() => {
+      if (res.tipo === "abono") {
+        const candidatas = cuentasPara(cliente);
+        const elegida = cuentaId || (candidatas.length === 1 ? candidatas[0]!.id : "");
+        const d = candidatas.find((x) => x.id === elegida);
+        if (!d) {
+          throw new Error(`Selecciona la cuenta de ${cliente} que recibió este abono.`);
+        }
+        actions.abonar(d.id, res.total ?? 0);
+      } else if (res.tipo === "encargo") {
+        const prod = productos.find((x) => x.codigo === codigo);
+        actions.addEncargo({
+          cliente,
+          codigo,
+          nota: res.nota ?? "",
+          precio:
+            res.total ||
+            (prod ? precioVenta({ ...prod, stock: 0 }, precios).precio : precios?.base),
+        });
+      } else if (res.tipo === "stock" && codigo) {
+        actions.ajustarStock(codigo, res.cantidad ?? 1);
+      } else {
+        throw new Error("No hay un movimiento para guardar. Corrige lo que escuché.");
       }
-      actions.abonar(d.id, res.total ?? 0);
-    } else if (res.tipo === "encargo") {
-      const prod = productos.find((x) => x.codigo === codigo);
-      actions.addEncargo({
-        cliente,
-        codigo,
-        nota: res.nota ?? "",
-        precio:
-          res.total || (prod ? precioVenta({ ...prod, stock: 0 }, precios).precio : precios?.base),
-      });
-    } else if (res.tipo === "stock" && codigo) {
-      actions.ajustarStock(codigo, res.cantidad ?? 1);
-    } else {
-      toast("Lo dejé como nota, no hubo nada que guardar.");
+    }, "Movimiento guardado en este teléfono.");
+    if (!ok) {
+      guardando.current = false;
       return;
     }
-    toast.success("¡Guardado! 💛");
     setRes(null);
     setTexto("");
     setFuentes(null);
@@ -240,20 +241,59 @@ export function VoiceCapture() {
               ))}
             </ul>
           )}
-          <div className="grid gap-3">
-            <button
-              onClick={guardar}
-              className="flex h-20 items-center justify-center gap-2 rounded-2xl bg-success text-2xl font-bold text-success-foreground"
-            >
-              <Check className="size-7" /> Sí, guardar
-            </button>
-            <button
-              onClick={() => setRes(null)}
-              className="flex h-16 items-center justify-center gap-2 rounded-2xl border-2 border-border text-lg font-bold"
-            >
-              <X /> Corregir
-            </button>
-          </div>
+          {res.tipo === "venta" || res.tipo === "fiado" ? (
+            <VentaForm
+              borrador={{
+                cliente: res.cliente ?? (res.tipo === "venta" ? "Venta de mostrador" : ""),
+                codigo: res.codigo ? normCodigo(res.codigo) : "",
+                cantidad: res.cantidad ?? 1,
+                total: res.total ?? undefined,
+                abono: res.abono_inicial ?? 0,
+                pagada: res.tipo === "venta",
+                cuotas: res.cuotas.map((c) => ({ ...c, id: uid(), pagada: false })),
+              }}
+              onListo={() => setRes(null)}
+            />
+          ) : (
+            <>
+              {res.tipo === "abono" && (
+                <label className="block font-semibold">
+                  Cuenta a abonar
+                  <select
+                    className="mt-1 min-h-14 w-full rounded-xl border bg-background px-3"
+                    value={
+                      cuentaId ||
+                      (cuentasPara(res.cliente ?? "").length === 1
+                        ? cuentasPara(res.cliente ?? "")[0]!.id
+                        : "")
+                    }
+                    onChange={(e) => setCuentaId(e.target.value)}
+                  >
+                    <option value="">Selecciona la cuenta</option>
+                    {cuentasPara(res.cliente ?? "").map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.codigo} · {d.creada} · saldo {clp(saldo(d))} · {d.id.slice(-6)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="grid gap-3">
+                <button
+                  onClick={guardar}
+                  className="flex h-20 items-center justify-center gap-2 rounded-2xl bg-success text-2xl font-bold text-success-foreground"
+                >
+                  <Check className="size-7" /> Sí, guardar
+                </button>
+                <button
+                  onClick={() => setRes(null)}
+                  className="flex h-16 items-center justify-center gap-2 rounded-2xl border-2 border-border text-lg font-bold"
+                >
+                  <X /> Corregir
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
     </section>
@@ -265,6 +305,8 @@ function frase(r: Interpretacion) {
   const cod = r.codigo ? normCodigo(r.codigo) : "";
   const monto = r.total != null ? clp(r.total) : "";
   switch (r.tipo) {
+    case "venta":
+      return `${quien} compró ${cod || "un producto"}${monto ? ` por ${monto}` : ""} y pagó todo`;
     case "abono":
       return `${quien} te abonó ${monto || "dinero"}`;
     case "fiado":

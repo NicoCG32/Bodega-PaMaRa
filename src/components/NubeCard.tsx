@@ -16,7 +16,7 @@ export function NubeCard() {
   async function entrarConGoogle() {
     setOcupado(true);
     const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+      redirect_uri: window.location.origin + "/bodega",
     });
     setOcupado(false);
     if (result.error) {
@@ -75,15 +75,16 @@ export function NubeCard() {
   return (
     <section className="space-y-3 rounded-3xl bg-card p-5 shadow-soft">
       <h3 className="flex items-center gap-2 text-xl font-semibold">
-        <CloudUpload className="size-6 text-success" /> Respaldo activo ✓
+        <CloudUpload className="size-6 text-primary" /> Tu cuenta
       </h3>
       <p className="text-muted-foreground">
-        Tus datos se guardan solos en la nube con tu cuenta <b>{email}</b>.
+        Cuenta conectada: <b>{email}</b>. El aviso de sincronización indica qué cambios ya llegaron
+        a la nube y cuáles siguen en este teléfono.
       </p>
       <p className="rounded-2xl bg-secondary px-4 py-2 text-center font-semibold text-secondary-foreground">
         {ultimo
-          ? `Última copia: ${new Date(ultimo).toLocaleString("es-CL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
-          : "Preparando la primera copia…"}
+          ? `Última comprobación: ${new Date(ultimo).toLocaleString("es-CL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+          : "Esperando la primera sincronización…"}
       </p>
       {avisos === "activos" ? (
         <p className="rounded-2xl bg-success px-4 py-3 text-center font-bold text-success-foreground">

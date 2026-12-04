@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { actions, clp, PRECIOS_INICIALES, useStore, type Precios } from "@/lib/store";
+import { capturarVersiones } from "@/lib/cloudSync";
+import { intentar } from "@/lib/registro-ui";
+import { VersionesRegistro } from "./VersionesRegistro";
 
 const CAMPOS: { k: keyof Precios; label: string; ayuda: string }[] = [
   { k: "base", label: "Precio general", ayuda: "Para productos sin precio propio" },
@@ -19,10 +22,11 @@ const CAMPOS: { k: keyof Precios; label: string; ayuda: string }[] = [
 export function PreciosCard() {
   const { precios } = useStore();
   const actual = precios ?? PRECIOS_INICIALES;
+  const [versiones, setVersiones] = useState(() => capturarVersiones("precios:tienda"));
   const [v, setV] = useState(() =>
     Object.fromEntries(CAMPOS.map((c) => [c.k, String(actual[c.k])])),
   );
-  const num = (k: keyof Precios) => parseInt((v[k] ?? "").replace(/\D/g, "")) || 0;
+  const num = (k: keyof Precios) => Number(v[k] ?? "");
   const base = num("base");
   return (
     <div className="space-y-3 rounded-3xl bg-card p-5 shadow-soft">
@@ -55,17 +59,25 @@ export function PreciosCard() {
       </div>
       <button
         onClick={() => {
-          actions.setPrecios({
-            base,
-            recargoEncargo: num("recargoEncargo"),
-            descuentoRemate: num("descuentoRemate"),
-          });
-          toast.success("Precios guardados 💛");
+          const ok = intentar(
+            () =>
+              actions.setPrecios(
+                {
+                  base,
+                  recargoEncargo: num("recargoEncargo"),
+                  descuentoRemate: num("descuentoRemate"),
+                },
+                versiones,
+              ),
+            "Precios guardados en este teléfono.",
+          );
+          if (ok) setVersiones(capturarVersiones("precios:tienda"));
         }}
         className="h-14 w-full rounded-2xl bg-primary text-lg font-bold text-primary-foreground"
       >
         Guardar precios
       </button>
+      <VersionesRegistro clave="precios:tienda" />
     </div>
   );
 }

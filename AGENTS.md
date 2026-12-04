@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -7,10 +8,14 @@
 >
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
+
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Products and sale prices live in Cloud tables `productos` (one jsonb row per code) and `ajustes_tienda`, synced by `src/lib/productosSync.ts` for admin accounts; deudas/encargos/teléfonos stay in localStorage + `backups` snapshot via `src/lib/cloudSync.ts`. Why: the public Boutique must read real stock from any device.
+
+- Canonical business data lives in `bodega_registros`, with append-only `bodega_versiones` and idempotent `bodega_operaciones`. Inventory/prices use scope `tienda`; financial records and contacts use the authenticated user ID. Start functions require JWT + admin and use a server-only RPC transaction to update records, versions, the public `productos`/`ajustes_tienda` projections and the `backups` reminder projection together. Why: prevent lost updates, partial sales and duplicate payments on retries.
+- Browser persistence is account-scoped: one durable entry per pending operation plus a confirmed cache. Never restore a whole older snapshot over current business data. Preserve the original `pamara-ayn-v1` and archived cloud backups for explicit import. Keep form-opening revisions for absolute edits; resolve conflicts explicitly. Why: protect unsynced data, multi-tab work and corrections from another device.
+- Sales keep agreed line prices, quantities, customer ID and linked debt; correcting payments preserves and voids the original. Restore versions through the domain reducer, retaining later payments and inventory consistency. New financial writes must never bypass `registro.ts` or the authenticated server function. Why: preserve traceable history and separate customers with the same name.
 - Vault access = Google sign-in + `admin` row in `user_roles`, checked in `AdminGate`; signup grants admin only to verified Google emails in the privileged `admin_access_emails` allowlist. Why: the first arbitrary visitor must never become admin, and approved testers can later coexist with the owner.
 - Push notifications: FCM via connector gateway in `src/routes/api/public/jobs/recordatorios.ts` (daily managed HTTP schedule 13:00 UTC), tokens in `push_tokens`, client registration in `src/lib/push.ts` + `public/firebase-messaging-sw.js`. Why: avisos must arrive with the app closed.
 - AI uses direct Groq calls only inside server functions in `src/lib/ai.functions.ts`; response schemas are validated before previewing a record. Why: keep provider credentials private and prevent malformed data from reaching registration.

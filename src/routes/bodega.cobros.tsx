@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { DeudaCard } from "@/components/DeudaCard";
 import { AvisosCobro } from "@/components/AvisosCobro";
+import { ResumenCuenta } from "@/components/ResumenCuenta";
 import { clp, diasHasta, fechaBonita, proximaCuota, saldo, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/bodega/cobros")({
@@ -34,12 +35,18 @@ function Cobros() {
   };
   const hoy = pend.filter(urgente);
   const luego = pend.filter((d) => !urgente(d));
-  const pagados = deudas.filter((d) => saldo(d) === 0);
+  const pagados = deudas.filter((d) => !d.anulada && saldo(d) === 0);
+  const anuladas = deudas.filter((d) => d.anulada);
   const total = pend.reduce((a, d) => a + saldo(d), 0);
   const mes = new Date().toISOString().slice(0, 7);
   const cobradoMes = deudas.reduce(
     (a, d) =>
-      a + d.abonos.filter((b) => b.fecha.slice(0, 7) === mes).reduce((x, b) => x + b.monto, 0),
+      a +
+      (d.anulada
+        ? 0
+        : d.abonos
+            .filter((b) => !b.anulado && b.fecha.slice(0, 7) === mes)
+            .reduce((x, b) => x + b.monto, 0)),
     0,
   );
   const fechaSaldada = (d: (typeof deudas)[number]) =>
@@ -53,6 +60,7 @@ function Cobros() {
     <div className="space-y-4">
       <h2 className="text-3xl font-semibold">Cobros</h2>
       <AvisosCobro />
+      <ResumenCuenta />
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl bg-card p-4 shadow-soft">
           <p className="text-sm font-bold text-muted-foreground">🟢 Cobrado este mes</p>
@@ -99,23 +107,23 @@ function Cobros() {
       {verPagados && (
         <ul className="space-y-2">
           {pagadosOrden.map((d) => (
-            <li
-              key={d.id}
-              className="flex items-center justify-between rounded-2xl bg-card p-4 shadow-soft"
-            >
-              <div>
-                <p className="text-lg font-bold">{d.cliente}</p>
-                <p className="text-muted-foreground">
-                  {d.codigo} · {clp(d.total)}
-                </p>
-              </div>
-              <p className="text-right text-sm">
-                <span className="block font-bold text-success">Pagó todo ✓</span>
-                <span className="text-muted-foreground">{fechaBonita(fechaSaldada(d))}</span>
-              </p>
+            <li key={d.id}>
+              <DeudaCard d={d} />
             </li>
           ))}
         </ul>
+      )}
+      {anuladas.length > 0 && (
+        <details>
+          <summary className="min-h-12 font-semibold">
+            Ver cuentas anuladas ({anuladas.length})
+          </summary>
+          <div className="space-y-3">
+            {anuladas.map((d) => (
+              <DeudaCard key={d.id} d={d} />
+            ))}
+          </div>
+        </details>
       )}
     </div>
   );

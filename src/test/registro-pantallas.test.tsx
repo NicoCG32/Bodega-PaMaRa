@@ -1,0 +1,303 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VentaForm } from "@/components/VentaForm";
+import { VoiceCapture } from "@/components/VoiceCapture";
+import { ResumenCuenta } from "@/components/ResumenCuenta";
+import { DeudaCard } from "@/components/DeudaCard";
+import { VersionesRegistro } from "@/components/VersionesRegistro";
+import { conectarRegistro, restoreState, useStore, type State } from "@/lib/store";
+import {
+  aplicarCambios,
+  aplicarComando,
+  estadoDesdeRegistros,
+  type Comando,
+  type Registro,
+} from "@/lib/registro";
+
+const mocks = vi.hoisted(() => ({
+  estado: "sincronizado",
+  error: vi.fn(),
+  abrir: vi.fn(),
+  versiones: vi.fn(),
+  interpretar: vi.fn(),
+  confirmados: [] as Registro[],
+  revision: 1,
+}));
+vi.mock("sonner", () => ({ toast: { error: mocks.error, success: vi.fn(), info: vi.fn() } }));
+vi.mock("@tanstack/react-start", async (importar) => ({
+  ...(await importar<typeof import("@tanstack/react-start")>()),
+  useServerFn: (f: unknown) => f,
+}));
+vi.mock("@/lib/registro.functions", () => ({ versionesBodega: mocks.versiones }));
+vi.mock("@/lib/ai.functions", () => ({ interpretar: mocks.interpretar, transcribir: vi.fn() }));
+vi.mock("@/lib/cloudSync", () => ({
+  capturarVersiones: (...claves: string[]) =>
+    Object.fromEntries(claves.map((c) => [c, mocks.revision])),
+  registrosConfirmados: () => mocks.confirmados,
+  useSincronizacion: () => ({
+    estado: mocks.estado,
+    pendientes: 0,
+    ultimo: "2026-12-03T15:00:00Z",
+    cola: [],
+    disponible: true,
+  }),
+}));
+let registros: Registro[];
+let contador: number;
+const despachar = vi.fn();
+function fijar(s: Partial<State>) {
+  restoreState(s);
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.estado = "sincronizado";
+  mocks.revision = 1;
+  contador = 0;
+  registros = [
+    {
+      clave: "producto:H-01",
+      revision: 1,
+      eliminado: false,
+      datos: { codigo: "H-01", nombre: "Perfume", stock: 3, precio: 17000 },
+    },
+  ];
+  mocks.confirmados = registros;
+  fijar(estadoDesdeRegistros(registros));
+  conectarRegistro((c: Comando, versiones) => {
+    despachar(c, versiones);
+    const op = { id: `operacion-${++contador}`, fecha: "2026-12-03T15:00:00Z" };
+    registros = aplicarCambios(registros, aplicarComando(registros, c, op));
+    fijar(estadoDesdeRegistros(registros));
+    return op.id;
+  });
+  vi.spyOn(window, "open").mockImplementation(mocks.abrir);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+describe("Registro y resumen desde sus controles", () => {
+  it("un abono dictado con varias cuentas exige elegir cuál recibió el pago", async () => {
+    fijar({
+      clientes: [{ id: "ana", nombre: "Ana María" }],
+      deudas: [
+        {
+          id: "cuenta-A",
+          clienteId: "ana",
+          cliente: "Ana",
+          codigo: "H-01",
+          total: 17000,
+          abonos: [],
+          cuotas: [],
+          creada: "2026-12-01",
+        },
+        {
+          id: "cuenta-B",
+          clienteId: "ana",
+          cliente: "Ana",
+          codigo: "M-01",
+          total: 19000,
+          abonos: [],
+          cuotas: [],
+          creada: "2026-12-02",
+        },
+      ],
+    });
+    mocks.interpretar.mockResolvedValue({
+      tipo: "abono",
+      cliente: "Ana María",
+      codigo: null,
+      total: 1000,
+      cuotas: [],
+      cantidad: null,
+      nota: null,
+      resumen: "Recibió mil",
+      texto_validado: "Ana María pagó mil",
+      motor: "groq",
+    });
+    conectarRegistro((c) => {
+      despachar(c);
+      return "pago";
+    });
+    render(<VoiceCapture />);
+    fireEvent.click(screen.getByRole("button", { name: "Prefiero escribir" }));
+    fireEvent.change(screen.getByPlaceholderText("Escribe aquí lo que pasó…"), {
+      target: { value: "Ana María pagó mil" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Listo" }));
+    await waitFor(() => expect(screen.getByLabelText("Cuenta a abonar")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Sí, guardar" }));
+    expect(despachar).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Cuenta a abonar"), { target: { value: "cuenta-B" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sí, guardar" }));
+    expect(despachar).toHaveBeenCalledWith({ tipo: "abono", deudaId: "cuenta-B", monto: 1000 });
+  });
+  it("guarda una venta completa una sola vez ante doble envío", () => {
+    render(<VentaForm productoInicial="H-01" onListo={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Ana" } });
+    act(() => {
+      fireEvent.submit(screen.getByRole("form", { name: "Registrar venta" }));
+      fireEvent.submit(screen.getByRole("form", { name: "Registrar venta" }));
+    });
+    expect(despachar).toHaveBeenCalledTimes(1);
+    expect(despachar.mock.calls[0]![0]).toMatchObject({
+      tipo: "venta",
+      abonoInicial: 17000,
+      lineas: [{ cantidad: 1, precio: 17000 }],
+    });
+    expect(screen.getByRole("button", { name: "Guardar venta" })).toBeDisabled();
+  });
+  it("permite varias unidades, un abono y saldo fiado", () => {
+    render(
+      <VentaForm
+        productoInicial="H-01"
+        borrador={{ cliente: "Ana", abono: 5000 }}
+        onListo={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Unidades 1"), { target: { value: "2" } });
+    expect(screen.getByText("Total $34.000")).toBeInTheDocument();
+    fireEvent.submit(screen.getByRole("form", { name: "Registrar venta" }));
+    expect(despachar.mock.calls[0]![0]).toMatchObject({
+      tipo: "venta",
+      abonoInicial: 5000,
+      lineas: [{ cantidad: 2 }],
+    });
+  });
+  it("conserva el formulario si faltan existencias", () => {
+    fijar({ productos: [{ codigo: "H-01", nombre: "Perfume", stock: 0, precio: 17000 }] });
+    registros[0] = { ...registros[0]!, datos: { codigo: "H-01", nombre: "Perfume", stock: 0 } };
+    render(<VentaForm productoInicial="H-01" onListo={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Nombre"), { target: { value: "Ana" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Registrar venta" }));
+    expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining("existencias suficientes"));
+    expect(screen.getByRole("button", { name: "Guardar venta" })).not.toBeDisabled();
+  });
+  it("un abono no se duplica al enviar dos veces el formulario", () => {
+    const d = {
+      id: "cuenta1",
+      cliente: "Ana",
+      clienteId: "ana",
+      codigo: "H-01",
+      total: 17000,
+      creada: "2026-12-03",
+      cuotas: [],
+      abonos: [],
+    };
+    registros.push({ clave: "deuda:cuenta1", revision: 1, eliminado: false, datos: d });
+    fijar(estadoDesdeRegistros(registros));
+    function Cuenta() {
+      const s = useStore();
+      return <DeudaCard d={s.deudas[0]!} />;
+    }
+    render(<Cuenta />);
+    fireEvent.click(screen.getByRole("button", { name: "Me pagó" }));
+    fireEvent.change(screen.getByLabelText("Importe del abono"), { target: { value: "5000" } });
+    const form = screen.getByRole("button", { name: "Guardar abono" }).closest("form")!;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(despachar).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("$12.000")).toBeInTheDocument();
+  });
+  it("la vista previa separa clientes homónimos y abre solo el texto revisado", () => {
+    fijar({
+      clientes: [
+        { id: "ana-1", nombre: "Ana", telefono: "+56912345678" },
+        { id: "ana-2", nombre: "Ana", telefono: "+56999999999" },
+      ],
+      deudas: [
+        {
+          id: "c1",
+          clienteId: "ana-1",
+          cliente: "Ana",
+          codigo: "H-01",
+          total: 17000,
+          abonos: [{ monto: 5000, fecha: "2026-12-03" }],
+          cuotas: [],
+          creada: "2026-12-02",
+        },
+        {
+          id: "c2",
+          clienteId: "ana-2",
+          cliente: "Ana",
+          codigo: "M-01",
+          total: 99000,
+          abonos: [],
+          cuotas: [],
+          creada: "2026-12-02",
+        },
+      ],
+    });
+    render(<ResumenCuenta clienteInicial="ana-1" />);
+    fireEvent.click(screen.getByRole("button", { name: /Compartir resumen/ }));
+    const vista = screen.getByLabelText("Vista previa del resumen") as HTMLTextAreaElement;
+    expect(vista.value).toContain("Saldo pendiente: $12.000");
+    expect(vista.value).not.toContain("99.000");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir en WhatsApp" }));
+    expect(mocks.abrir).toHaveBeenCalledWith(
+      `https://wa.me/56912345678?text=${encodeURIComponent(vista.value)}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+  it("no permite compartir un saldo con conflictos sin resolver", () => {
+    mocks.estado = "conflicto";
+    fijar({
+      deudas: [
+        {
+          id: "c1",
+          cliente: "Ana",
+          codigo: "H-01",
+          total: 17000,
+          abonos: [],
+          cuotas: [],
+          creada: "2026-12-02",
+        },
+      ],
+    });
+    render(<ResumenCuenta />);
+    fireEvent.click(screen.getByRole("button", { name: /Compartir resumen/ }));
+    expect(screen.getByRole("button", { name: "Abrir en WhatsApp" })).toBeDisabled();
+    expect(mocks.abrir).not.toHaveBeenCalled();
+  });
+  it("recuperar una versión requiere revisar y confirmar el registro concreto", async () => {
+    mocks.versiones.mockResolvedValue(
+      JSON.stringify([
+        {
+          clave: "producto:H-01",
+          revision: 2,
+          datos: { codigo: "H-01", stock: 3 },
+          fecha: "2026-12-03T15:00:00Z",
+          actor: "dueña",
+          motivo: "Corrección",
+          eliminado: false,
+        },
+        {
+          clave: "producto:H-01",
+          revision: 1,
+          datos: { codigo: "H-01", nombre: "Perfume", stock: 2 },
+          fecha: "2026-12-02T15:00:00Z",
+          actor: null,
+          motivo: "Respaldo",
+          eliminado: false,
+        },
+      ]),
+    );
+    render(<VersionesRegistro clave="producto:H-01" />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver historial y versiones" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Revisar esta versión" })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Revisar esta versión" }));
+    expect(despachar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Recuperar esta versión" }));
+    expect(despachar.mock.calls[0]![0]).toMatchObject({
+      tipo: "restaurar",
+      clave: "producto:H-01",
+      revision: 1,
+    });
+    expect(despachar.mock.calls[0]![1]).toEqual({ "producto:H-01": 1 });
+  });
+});

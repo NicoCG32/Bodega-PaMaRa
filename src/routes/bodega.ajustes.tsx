@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { NubeCard } from "@/components/NubeCard";
+import { RecuperacionPanel } from "@/components/SyncPanel";
 import { InstalarCard } from "@/components/InstalarCard";
 import { PreciosCard } from "@/components/PreciosCard";
 
@@ -27,6 +28,13 @@ function Ajustes() {
       <h2 className="text-3xl font-semibold">Ajustes</h2>
       <PreciosCard />
       <NubeCard />
+      <RecuperacionPanel />
+      <Link
+        to="/bodega/historial"
+        className="block min-h-12 rounded-xl bg-secondary p-4 font-semibold"
+      >
+        Abrir historial y versiones
+      </Link>
       <InstalarCard />
     </div>
   );
