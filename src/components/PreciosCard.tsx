@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { actions, clp, PRECIOS_INICIALES, useStore, type Precios } from "@/lib/store";
 import { capturarVersiones } from "@/lib/cloudSync";
@@ -26,6 +26,12 @@ export function PreciosCard() {
   const [v, setV] = useState(() =>
     Object.fromEntries(CAMPOS.map((c) => [c.k, String(actual[c.k])])),
   );
+  const [editado, setEditado] = useState(false);
+  useEffect(() => {
+    if (editado) return;
+    setV(Object.fromEntries(CAMPOS.map((c) => [c.k, String(actual[c.k])])));
+    setVersiones(capturarVersiones("precios:tienda"));
+  }, [actual, editado]);
   const num = (k: keyof Precios) => Number(v[k] ?? "");
   const base = num("base");
   return (
@@ -38,7 +44,10 @@ export function PreciosCard() {
           <input
             inputMode="numeric"
             value={v[c.k]}
-            onChange={(e) => setV({ ...v, [c.k]: e.target.value })}
+            onChange={(e) => {
+              setV({ ...v, [c.k]: e.target.value });
+              setEditado(true);
+            }}
             className="mt-1 h-14 w-full rounded-2xl border-2 border-input bg-background px-4 text-xl font-bold"
           />
         </label>
@@ -71,7 +80,10 @@ export function PreciosCard() {
               ),
             "Precios guardados en este teléfono.",
           );
-          if (ok) setVersiones(capturarVersiones("precios:tienda"));
+          if (ok) {
+            setVersiones(capturarVersiones("precios:tienda"));
+            setEditado(false);
+          }
         }}
         className="h-14 w-full rounded-2xl bg-primary text-lg font-bold text-primary-foreground"
       >

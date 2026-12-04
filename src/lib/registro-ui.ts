@@ -7,6 +7,7 @@ export function descripcionComando(c: Comando) {
   if (c.tipo === "venta")
     return `${c.cliente.nombre} · ${c.lineas.map((l) => `${l.cantidad} × ${l.codigo}`).join(", ")} · total ${clp(c.lineas.reduce((n, l) => n + l.cantidad * l.precio, 0))} · pagó ${clp(c.abonoInicial)}`;
   if (c.tipo === "abono") return `Abono de ${clp(c.monto)} · cuenta ${c.deudaId.slice(-6)}`;
+  if (c.tipo === "precios") return descripcionRegistro("precios:tienda", c.precios);
   if (c.tipo === "stock")
     return `${c.codigo} · ${c.delta > 0 ? "+" : ""}${c.delta} unidades · ${c.motivo}`;
   if (c.tipo === "producto")
