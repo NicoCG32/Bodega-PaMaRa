@@ -12,6 +12,7 @@ import {
 import "@/collage.css";
 import { VoiceCapture } from "@/components/VoiceCapture";
 import { BodegaCapture } from "@/components/BodegaCapture";
+import { VentaForm } from "@/components/VentaForm";
 import { clp, diasHasta, proximaCuota, saldo, useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/bodega/")({
@@ -77,7 +78,25 @@ function Index() {
           <h2 className="text-3xl font-semibold">{a.titulo}</h2>
           <p className="mt-1 text-lg text-muted-foreground">Toca el micrófono y dilo. {a.ayuda}</p>
         </div>
-        {paso === "mercaderia" ? <BodegaCapture /> : <VoiceCapture />}
+        {paso === "mercaderia" ? (
+          <BodegaCapture />
+        ) : paso === "venta" ? (
+          <>
+            <VentaForm onListo={() => setPaso(null)} />
+            <details className="rounded-2xl bg-card p-4">
+              <summary className="min-h-11 font-semibold">Prefiero dictar la venta</summary>
+              <VoiceCapture />
+            </details>
+          </>
+        ) : (
+          <>
+            <VentaForm onListo={() => setPaso(null)} borrador={{ abono: 0 }} />
+            <details className="rounded-2xl bg-card p-4">
+              <summary className="min-h-11 font-semibold">Dictar fiado o abono</summary>
+              <VoiceCapture />
+            </details>
+          </>
+        )}
       </div>
     );
   }
@@ -120,6 +139,14 @@ function Index() {
           <small>Elige perfumes y prepara imágenes para tus redes.</small>
         </span>
         <ArrowUpRight size={22} aria-hidden="true" />
+      </Link>
+      <Link to="/bodega/historial" className="collage-entry">
+        <Wallet size={30} />
+        <span>
+          <strong>Historial y versiones</strong>
+          <small>Revisa ventas, pagos y movimientos; recupera versiones anteriores.</small>
+        </span>
+        <ArrowUpRight size={22} />
       </Link>
     </div>
   );

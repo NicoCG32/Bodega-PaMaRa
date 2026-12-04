@@ -4,13 +4,13 @@ La aplicación se divide en **Boutique**, **pública sin registro para clientes*
 
 | Área      | Funciones                                                                    | Condición o límite                                                                                              |
 | --------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Cobros    | Fiados, abonos, cuotas, saldo, pendientes y resumen mensual                  | No es contabilidad formal; depende de los datos registrados.                                                    |
-| Encargos  | Crear, consultar, marcar entregado y eliminar                                | Un pedido enviado por WhatsApp **no crea** un encargo de forma automática.                                      |
+| Cobros    | Ventas, fiados, abonos, cuotas, correcciones y resumen de cuenta             | Cada pago se vincula a una cuenta concreta; los registros conservan historial.                                  |
+| Encargos  | Crear, consultar, registrar entrega con venta vinculada y anular             | Un pedido enviado por WhatsApp no crea un encargo automáticamente.                                              |
 | Bodega    | Productos, stock, precios, recuento por voz/foto y sugerencias de reposición | La captura por IA exige revisión; stock y precios se sincronizan además con tablas compartidas.                 |
 | Precios   | Precio base, recargo por encargo y descuento por liquidación                 | Montos fijos configurables, sin cálculo de impuestos o costos reales de entrega.                                |
 | Boutique  | Filtrar catálogo, preparar bolsa y abrir WhatsApp                            | Consulta productos visibles en `productos` y precios en `ajustes_tienda`; no procesa pagos ni reserva unidades. |
-| Promoción | Crear collages, copiar anuncios y generar prompts de tendencias             | Los collages se descargan o comparten desde el teléfono; la aplicación no publica por sí sola en redes.          |
-| Nube      | Inicio con Google, copia del estado y recuperación                           | El snapshot JSON completo no resuelve conflictos; productos y precios usan un flujo compartido distinto.        |
+| Promoción | Crear collages, copiar anuncios y generar prompts de tendencias              | Los collages se descargan o comparten desde el teléfono; la aplicación no publica por sí sola en redes.         |
+| Nube      | Cola de operaciones, detección de conflictos, versiones y recuperación       | El primer acceso necesita conexión; los intentos pendientes se conservan por cuenta y dispositivo.              |
 | Avisos    | Aviso local con la aplicación abierta; registro web push y trabajo de cron   | La entrega con app cerrada requiere configuración FCM y pruebas externas.                                       |
 | Android   | APK beta TWA                                                                 | Carga la web; necesita internet, dominio disponible y navegador compatible.                                     |
 
@@ -31,8 +31,8 @@ flowchart TD
   E --> J[Revisar cantidades]
   J --> I
   I --> K{¿Hay sesión autorizada?}
-  K -->|Sí| L[Respaldar State y sincronizar productos/precios]
-  K -->|No| M[Conservar estado local]
+  K -->|Sí| L[Comprobar revisiones y guardar operación completa]
+  K -->|No| M[Conservar intentos pendientes de la cuenta]
 ```
 
 ## Flujo de quien compra
@@ -58,6 +58,8 @@ Tras generar las imágenes, se puede revisar cada formato y guardarlo como JPEG.
 
 ## Alcance actual
 
-El pago y la coordinación de entrega ocurren fuera de la aplicación. La gestión está pensada para un negocio con una administradora. La sincronización de productos/precios existe, pero falta validar conflictos entre dispositivos; varias tiendas necesitarían una separación explícita de datos y roles.
+En **Historial y versiones** se revisan ventas, cuentas, movimientos de existencias y registros retirados. Corregir o recuperar conserva el historial. En **Cobros**, el resumen de cuenta muestra compras, abonos vigentes y saldo; se revisa antes de abrir WhatsApp, guardar texto o imprimir/PDF.
+
+La gestión corresponde a un negocio familiar. El inventario es compartido, pero cada cuenta de Google mantiene sus cobros y contactos privados. Varias tiendas necesitarían otra separación de datos y roles. El pago y la coordinación de entrega siguen ocurriendo fuera de la Boutique.
 
 [Reglas exactas](../tecnica/02-dominio-y-reglas.md) · [Seguridad del catálogo](../tecnica/05-boutique-y-seguridad.md)

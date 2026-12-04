@@ -1,146 +1,81 @@
-# Persistencia · productos compartidos y respaldo por cuenta
+# Persistencia, conflictos y recuperación
 
-[← Técnica](../README.md) · [Arquitectura](01-arquitectura.md) · [Boutique y seguridad](05-boutique-y-seguridad.md)
+[← Técnica](../README.md) · [Dominio](02-dominio-y-reglas.md) · [Seguridad](05-boutique-y-seguridad.md)
 
-El modelo combina un estado de trabajo local, un inventario compartido y respaldos por cuenta. La Boutique consulta el inventario publicado.
+## Fuente de datos y ámbitos
 
-## Qué vive dónde
+| Almacenamiento                 | Función                                                                                                                                                                    |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bodega_registros`             | Estado confirmado por entidad, con revisión y marca de retiro. Productos y precios usan ámbito `tienda`; finanzas, clientes y encargos usan el identificador de su cuenta. |
+| `bodega_versiones`             | Versiones anteriores y actuales, fecha del servidor, autor, motivo e identificador de operación.                                                                           |
+| `bodega_operaciones`           | Solicitud y resultado de cada operación confirmada; evita repetir efectos al reintentar.                                                                                   |
+| `bodega_respaldos_anteriores`  | Copia íntegra de cada respaldo existente al activar la actualización.                                                                                                      |
+| `productos` / `ajustes_tienda` | Proyección del inventario y precios para la Boutique.                                                                                                                      |
+| `backups`                      | Proyección privada de cuentas y encargos para el trabajo de recordatorios existente.                                                                                       |
+| `localStorage` por cuenta      | Copia de registros confirmados y una entrada independiente por operación pendiente.                                                                                        |
 
-| Almacenamiento                                  | Contenido                                                                                   | A quién sirve                                              |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **`localStorage`** (`pamara-ayn-v1`)            | `State` con deudas, abonos, cuotas, encargos, teléfonos, productos, precios y `actualizado` | Estado de trabajo del dispositivo                          |
-| **`productos` y `ajustes_tienda`** (PostgreSQL) | Productos en JSONB, marca `en_boutique`, precios compartidos                                | Administración autorizada y catálogo público               |
-| **`backups`** (PostgreSQL)                      | Snapshot JSONB del estado completo, ligado a `user_id`                                      | Recuperación de cobros, encargos, teléfonos y otros campos |
-| **`push_tokens` y `user_roles`** (PostgreSQL)   | Tokens de dispositivo y rol `admin`                                                         | Avisos, control de acceso e inicialización                 |
+La migración [`0009_registro_versionado.sql`](../../drizzle/migrations/0009_registro_versionado.sql) define el nuevo esquema. Las relaciones de negocio viven en documentos JSONB validados; las revisiones y claves de ámbito se controlan en SQL.
 
-Las migraciones `0000` y `0001` son la fuente del esquema físico. `drizzle/schema.ts` no sustituye estas migraciones como referencia de todas las tablas, roles y políticas.
-
-## Modelo físico SQL documentado
-
-```mermaid
-erDiagram
-    AUTH_USERS ||--o{ USER_ROLES : "FK en migración 0001"
-    AUTH_USERS ||..o| BACKUPS : "user_id sin FK declarada"
-    AUTH_USERS ||..o{ PUSH_TOKENS : "user_id sin FK declarada"
-    USER_ROLES {
-      uuid id PK
-      uuid user_id FK
-      app_role role
-    }
-    BACKUPS {
-      uuid user_id PK
-      jsonb data
-      timestamptz updated_at
-    }
-    PUSH_TOKENS {
-      uuid id PK
-      uuid user_id
-      text token UK
-      timestamptz created_at
-    }
-    PRODUCTOS {
-      text codigo PK
-      jsonb data
-      boolean en_boutique
-      timestamptz updated_at
-    }
-    AJUSTES_TIENDA {
-      int id PK
-      jsonb precios
-      timestamptz updated_at
-    }
-    AUTH_USERS {
-      uuid id PK
-    }
-```
-
-`AUTH_USERS` representa **conceptualmente** `auth.users`: no se crea como una tabla de negocio en las migraciones del repositorio. Solo `user_roles.user_id` declara una clave foránea a esa tabla de Auth. Las líneas punteadas son referencias **lógicas**, no FK. `productos` y `ajustes_tienda` no tienen FK entre sí; son catálogos/ajustes compartidos.
-
-## 1. Productos y precios compartidos
+## Guardado y reintentos
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor A as Administradora con rol
-    participant UI as Bodega web
-    participant S as productosSync.ts
-    participant DB as productos / ajustes_tienda
-    participant RT as Supabase Realtime
-    A->>UI: Inicia sesión
-    UI->>S: iniciarProductos() tras recuperar respaldo
-    S->>DB: Leer productos y precios
-    DB-->>S: Filas o lista vacía
-    alt Existen filas
-      S->>UI: Reemplazar productos/precios del State
-    else Tabla vacía
-      S->>S: Programar primera subida desde el dispositivo
+    actor A as Administradora
+    participant UI as Bodega
+    participant L as Cola local
+    participant S as Servidor autenticado
+    participant DB as PostgreSQL
+    A->>UI: Revisa y guarda una operación
+    UI->>L: Persistir UUID, datos y revisiones conocidas
+    UI-->>A: Guardado en este teléfono
+    L->>S: Enviar la misma operación al conectar
+    S->>S: Verificar token, rol y reglas de negocio
+    S->>DB: Confirmar todos los efectos con revisión esperada
+    alt Operación ya confirmada
+      DB-->>S: Resultado guardado, sin repetir efectos
+    else Cambió alguna revisión
+      DB-->>S: Conflicto, sin escritura parcial
+    else Revisiones compatibles
+      DB->>DB: Registros, versiones y proyecciones en una transacción
+      DB-->>S: Confirmación
     end
-    A->>UI: Modifica stock o precio
-    UI->>S: Cambio del State
-    S->>DB: Upsert / eliminación tras espera breve
-    DB-->>RT: Evento de productos
-    RT-->>S: Releer y conciliar mediante código actual
+    S-->>UI: Resultado y estado actualizado
 ```
 
-`src/lib/productosSync.ts` compara los objetos por código y JSON, espera **800 ms** antes de guardar y recibe eventos de `productos` con una nueva consulta programada a **1500 ms**. **Esto no constituye una estrategia de resolución robusta de conflictos concurrentes**: los cambios en dos dispositivos deben probarse antes de prometer sincronización sin pérdidas.
+El servidor comprueba el identificador antes de recalcular una operación. PostgreSQL vuelve a comprobarlo bajo bloqueo transaccional y contrasta las revisiones de todos los registros afectados. Un corte después del commit puede reintentarse con el mismo UUID sin descontar stock ni cobrar otra vez.
 
-Los precios de `ajustes_tienda` son un registro global con `id = 1`, y `productos` usa `codigo` como clave primaria. La columna `en_boutique` permite filtrar la lectura pública por RLS; el objeto `data` contiene atributos del producto, no cobros ni teléfonos.
+Los formularios de edición conservan la revisión que conocían al abrirse. Una actualización recibida mientras se edita no convierte silenciosamente el formulario antiguo en una edición de la versión nueva.
 
-## 2. Respaldo del estado completo
+La sincronización se intenta al volver a la aplicación, recuperar conexión y cada 15 segundos mientras está visible. Web Locks coordina pestañas del mismo origen cuando está disponible; la idempotencia del servidor protege los reintentos también entre otros dispositivos y dominios.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Interfaz
-    participant L as localStorage / State
-    participant S as cloudSync.ts
-    participant DB as backups (RLS por cuenta)
-    UI->>S: Inicio de sesión Google
-    S->>DB: Leer data, updated_at
-    DB-->>S: Snapshot o vacío
-    S->>L: Leer State local
-    alt Respaldo más reciente o local vacío
-      S->>L: restoreState(snapshot completo)
-    else Datos locales más recientes
-      S->>DB: Programar copia por cuenta
-    end
-    UI->>L: Registrar cobro o encargo
-    L->>S: Evento de cambio
-    S->>DB: Upsert del State después de 1500 ms
-```
+## Resolver un conflicto
 
-El respaldo se identifica por `user_id`, tiene una columna `data JSONB` y conserva también productos y precios. Su **objetivo** es recuperación de estado, no servir de API pública del catálogo. `bajarRespaldo()` compara fechas y puede sustituir **todo el estado local**; no fusiona transacciones ni campos. Si una persona edita en varios dispositivos, uno de esos cambios puede perderse.
+El aviso muestra el cambio pendiente y los datos actuales de la nube. **Usar datos actuales y reintentar** recalcula esa operación y valida sus efectos. **Descartar este cambio** conserva el intento en el teléfono, sin modificar el estado confirmado. Los intentos descartados pueden revisarse en Ajustes y dar origen a una nueva operación.
 
-```mermaid
-stateDiagram-v2
-    [*] --> SoloLocal
-    SoloLocal --> Consultando: sesion con cuenta
-    Consultando --> Recuperando: respaldo remoto preferido
-    Consultando --> Guardando: estado local preferido o sin nube
-    Recuperando --> Sincronizado: reemplazo local
-    Guardando --> Sincronizado: upsert correcto
-    Guardando --> Error: fallo de red
-    Sincronizado --> Guardando: nueva modificación local
-    Error --> Consultando: nuevo intento al recuperar/sesion
-    Sincronizado --> SoloLocal: cierre de sesion
-```
+No se elige una copia por ser la más reciente según el reloj del teléfono. Las operaciones incompatibles no se aplican otra vez sobre una copia local más nueva mientras esperan comprobación.
 
-Los errores de red no tienen aquí una cola persistente de reintentos garantizada.
+## Acceso
 
-## 3. Reglas de acceso relevantes
+- Las funciones privadas de TanStack Start requieren JWT válido y rol `admin`; sus respuestas llevan `private, no-store`.
+- Los RPC de preparación y escritura son `SECURITY INVOKER`, con ejecución restringida a `service_role`. El servidor deriva el ámbito privado de la cuenta autenticada.
+- Las tablas nuevas tienen RLS. Una cuenta administradora puede leer su ámbito y el inventario compartido; no puede escribir directamente registros, versiones ni resultados de operaciones desde el navegador.
+- Los cambios de inventario y precios publicados se realizan dentro de la misma transacción que sus registros privados relacionados. Las escrituras de clientes antiguos se rechazan después de activar el control de versiones.
+- El alta de administración utiliza la lista explícita de correos Google autorizados de la migración `0002`; no se concede el rol a la primera persona que visita la aplicación.
 
-| Tabla            | Lectura                                      | Escritura                                               |
-| ---------------- | -------------------------------------------- | ------------------------------------------------------- |
-| `backups`        | Cuenta propietaria mediante RLS              | Cuenta propietaria mediante RLS                         |
-| `push_tokens`    | Cuenta propietaria mediante RLS              | Cuenta propietaria mediante RLS                         |
-| `user_roles`     | Usuario autenticado puede leer su rol        | Servicio privilegiado / trigger de primer administrador |
-| `productos`      | Visitante: filas `en_boutique`; admin: todas | Rol `admin` según RLS                                   |
-| `ajustes_tienda` | Lectura pública de precios                   | Rol `admin` según RLS                                   |
+## Actualización de los datos existentes
 
-**Primer administrador:** `primera_admin()` se ejecuta al crear un usuario si todavía no existe ningún rol administrador. La identidad y el momento del primer registro deben controlarse al inicializar una instalación.
+Instalar la migración añade las tablas y funciones sin sustituir los datos actuales. La primera lectura privada nueva ejecuta una preparación transaccional que archiva los respaldos íntegros, crea registros iniciales a partir del inventario y de cada respaldo y activa las guardas de escritura.
 
-## Precaución con datos personales
+La clave anterior `pamara-ayn-v1` no se elimina ni se utiliza automáticamente como estado de otra cuenta. En **Ajustes → Recuperación de datos** se revisan los registros locales ausentes y las diferencias de cuentas existentes. La importación exige confirmar que pertenecen a la cuenta abierta. Un pago que no coincide se revisa antes de añadirlo como abono adicional; si era una corrección, debe corregirse el pago existente.
 
-`backups.data` puede contener nombres, deudas, cuotas y teléfonos. Evita publicarlo en ejemplos o issues. Usa cuentas de prueba y datos sintéticos para validar recuperación. No borres el dispositivo original hasta comprobar qué datos llegaron a la nube.
+Actualizar las pestañas abiertas antes de empezar a operar con la versión nueva. Los cambios que solo existan en una pestaña antigua deben revisarse desde ese dispositivo. No borrar sus datos de navegación para resolver un conflicto.
 
-[DDL de respaldos](../../drizzle/migrations/0000_create_backups_and_push_tokens.sql) · [DDL de productos y roles](../../drizzle/migrations/0001_productos_y_admin.sql) · [Sincronización de productos](../../src/lib/productosSync.ts) · [Sincronización de estado](../../src/lib/cloudSync.ts).
+## Versiones y copias
+
+En **Historial y versiones** o en la ficha correspondiente se consultan las versiones confirmadas. La recuperación crea una nueva revisión; en una venta ajusta también su cuenta y existencias. Los abonos posteriores se conservan. La primera versión procede del respaldo de la actualización: no reconstruye operaciones ya eliminadas antes de ese momento.
+
+La copia de recuperación descargable conserva la copia local, los pendientes y el estado anterior del dispositivo. Al cargarla se recuperan sus intentos sin sustituir los que ya existen; una copia de otra cuenta se rechaza. Los registros anteriores se cargan para revisión. La copia confirmada se vuelve a consultar en el servidor y no se sustituye por la caché de un archivo antiguo.
+
+El primer acceso desde un dispositivo necesita conexión. El almacenamiento local pertenece a su navegador y dominio; no es compartido directamente entre Lovable y Vercel. Los dos alojamientos sincronizan contra el mismo backend mediante la sesión de la misma cuenta.
+
+[Pruebas de recuperación](../desarrollo/03-pruebas-y-limitaciones.md) · [Arquitectura](01-arquitectura.md)

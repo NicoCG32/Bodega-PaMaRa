@@ -1,9 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { hoy, reposicion, resumenBodega, type Encargo, type Producto } from "@/lib/store";
 
 const hace = (d: number) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-03T15:00:00Z"));
+});
+afterEach(() => vi.useRealTimers());
 
 describe("resumen de bodega", () => {
+  it("usa el día de Chile cuando UTC ya cambió de fecha", () => {
+    vi.setSystemTime(new Date("2026-12-04T01:00:00Z"));
+    expect(hoy()).toBe("2026-12-03");
+    expect(
+      resumenBodega([{ codigo: "H-01", nombre: "", stock: 1, fechaIngreso: "2026-11-03" }]).remate,
+    ).toBe(1);
+  });
   it("suma unidades y valor solo de lo que está en stock", () => {
     const ps: Producto[] = [
       { codigo: "H-01", nombre: "", stock: 2, precio: 10000, fechaIngreso: hoy() },

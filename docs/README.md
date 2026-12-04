@@ -36,7 +36,7 @@
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [Arquitectura por niveles](tecnica/01-arquitectura.md)                       | Contexto, contenedores, componentes, despliegue y fronteras de confianza     |
 | [Dominio y reglas](tecnica/02-dominio-y-reglas.md)                           | Fiados, stock, encargos, precios y máquinas de estados                       |
-| [Persistencia y sincronización](tecnica/03-persistencia-y-sincronizacion.md) | Tablas físicas reales, RLS, JSONB y Realtime frente a respaldo completo      |
+| [Persistencia y sincronización](tecnica/03-persistencia-y-sincronizacion.md) | Operaciones transaccionales, RLS, conflictos, versiones y recuperación       |
 | [Captura de voz, texto y fotografías](tecnica/04-captura-e-ia.md)            | Modelos Groq realmente integrados, secuencias y revisión humana              |
 | [Boutique, visibilidad y seguridad](tecnica/05-boutique-y-seguridad.md)      | Productos públicos, rol administrador, exposición de datos y puntos críticos |
 | [Notificaciones](tecnica/06-notificaciones.md)                               | Avisos locales, FCM, cron y qué debe comprobarse en dispositivo              |

@@ -12,6 +12,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import { AppShell } from "@/components/AppShell";
+import { CuentaLista } from "@/components/SyncPanel";
 import { AdminGate } from "@/components/AdminGate";
 import { Toaster } from "@/components/ui/sonner";
 import { initCloudSync } from "@/lib/cloudSync";
@@ -158,7 +159,9 @@ function ShellSegunRuta({ children }: { children: ReactNode }) {
   if (path === "/") return <>{children}</>;
   return (
     <AppShell>
-      <AdminGate>{children}</AdminGate>
+      <AdminGate>
+        <CuentaLista>{children}</CuentaLista>
+      </AdminGate>
     </AppShell>
   );
 }

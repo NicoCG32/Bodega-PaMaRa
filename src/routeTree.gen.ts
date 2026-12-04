@@ -19,6 +19,7 @@ import { Route as BodegaIndexRouteImport } from './routes/bodega.index'
 import { Route as BodegaAjustesRouteImport } from './routes/bodega.ajustes'
 import { Route as BodegaCobrosRouteImport } from './routes/bodega.cobros'
 import { Route as BodegaEncargosRouteImport } from './routes/bodega.encargos'
+import { Route as BodegaHistorialRouteImport } from './routes/bodega.historial'
 import { Route as BodegaPromocionesRouteImport } from './routes/bodega.promociones'
 import { Route as BodegaStockRouteImport } from './routes/bodega.stock'
 import { Route as ApiPublicJobsRecordatoriosRouteImport } from './routes/api/public/jobs/recordatorios'
@@ -73,6 +74,11 @@ const BodegaEncargosRoute = BodegaEncargosRouteImport.update({
   path: '/bodega/encargos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BodegaHistorialRoute = BodegaHistorialRouteImport.update({
+  id: '/bodega/historial',
+  path: '/bodega/historial',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BodegaPromocionesRoute = BodegaPromocionesRouteImport.update({
   id: '/bodega/promociones',
   path: '/bodega/promociones',
@@ -100,6 +106,7 @@ export interface FileRoutesByFullPath {
   '/bodega/ajustes': typeof BodegaAjustesRoute
   '/bodega/cobros': typeof BodegaCobrosRoute
   '/bodega/encargos': typeof BodegaEncargosRoute
+  '/bodega/historial': typeof BodegaHistorialRoute
   '/bodega/promociones': typeof BodegaPromocionesRoute
   '/bodega/stock': typeof BodegaStockRoute
   '/bodega/': typeof BodegaIndexRoute
@@ -115,6 +122,7 @@ export interface FileRoutesByTo {
   '/bodega/ajustes': typeof BodegaAjustesRoute
   '/bodega/cobros': typeof BodegaCobrosRoute
   '/bodega/encargos': typeof BodegaEncargosRoute
+  '/bodega/historial': typeof BodegaHistorialRoute
   '/bodega/promociones': typeof BodegaPromocionesRoute
   '/bodega/stock': typeof BodegaStockRoute
   '/bodega': typeof BodegaIndexRoute
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   '/bodega/ajustes': typeof BodegaAjustesRoute
   '/bodega/cobros': typeof BodegaCobrosRoute
   '/bodega/encargos': typeof BodegaEncargosRoute
+  '/bodega/historial': typeof BodegaHistorialRoute
   '/bodega/promociones': typeof BodegaPromocionesRoute
   '/bodega/stock': typeof BodegaStockRoute
   '/bodega/': typeof BodegaIndexRoute
@@ -148,6 +157,7 @@ export interface FileRouteTypes {
     | '/bodega/ajustes'
     | '/bodega/cobros'
     | '/bodega/encargos'
+    | '/bodega/historial'
     | '/bodega/promociones'
     | '/bodega/stock'
     | '/bodega/'
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/bodega/ajustes'
     | '/bodega/cobros'
     | '/bodega/encargos'
+    | '/bodega/historial'
     | '/bodega/promociones'
     | '/bodega/stock'
     | '/bodega'
@@ -178,6 +189,7 @@ export interface FileRouteTypes {
     | '/bodega/ajustes'
     | '/bodega/cobros'
     | '/bodega/encargos'
+    | '/bodega/historial'
     | '/bodega/promociones'
     | '/bodega/stock'
     | '/bodega/'
@@ -194,6 +206,7 @@ export interface RootRouteChildren {
   BodegaAjustesRoute: typeof BodegaAjustesRoute
   BodegaCobrosRoute: typeof BodegaCobrosRoute
   BodegaEncargosRoute: typeof BodegaEncargosRoute
+  BodegaHistorialRoute: typeof BodegaHistorialRoute
   BodegaPromocionesRoute: typeof BodegaPromocionesRoute
   BodegaStockRoute: typeof BodegaStockRoute
   BodegaIndexRoute: typeof BodegaIndexRoute
@@ -272,6 +285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BodegaEncargosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bodega/historial': {
+      id: '/bodega/historial'
+      path: '/bodega/historial'
+      fullPath: '/bodega/historial'
+      preLoaderRoute: typeof BodegaHistorialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/bodega/promociones': {
       id: '/bodega/promociones'
       path: '/bodega/promociones'
@@ -306,6 +326,7 @@ const rootRouteChildren: RootRouteChildren = {
   BodegaAjustesRoute: BodegaAjustesRoute,
   BodegaCobrosRoute: BodegaCobrosRoute,
   BodegaEncargosRoute: BodegaEncargosRoute,
+  BodegaHistorialRoute: BodegaHistorialRoute,
   BodegaPromocionesRoute: BodegaPromocionesRoute,
   BodegaStockRoute: BodegaStockRoute,
   BodegaIndexRoute: BodegaIndexRoute,

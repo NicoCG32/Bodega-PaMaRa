@@ -11,6 +11,9 @@ import {
   Undo2,
 } from "lucide-react";
 import { VoiceCapture } from "@/components/VoiceCapture";
+import { VentaForm } from "@/components/VentaForm";
+import { VersionesRegistro } from "@/components/VersionesRegistro";
+import { intentar } from "@/lib/registro-ui";
 import {
   actions,
   avisoEncargoLink,
@@ -42,9 +45,10 @@ function Encargos() {
   const { encargos, productos, telefonos } = useStore();
   const [tab, setTab] = useState<Pestana>("pendientes");
   const [modo, setModo] = useState<Modo>(null);
-  const pend = encargos.filter((e) => !e.entregado && !e.llego);
-  const listos = encargos.filter((e) => !e.entregado && e.llego);
-  const entregados = encargos.filter((e) => e.entregado).slice(0, 10);
+  const [venta, setVenta] = useState<Encargo | null>(null);
+  const pend = encargos.filter((e) => !e.anulado && !e.entregado && !e.llego);
+  const listos = encargos.filter((e) => !e.anulado && !e.entregado && e.llego);
+  const entregados = encargos.filter((e) => !e.anulado && e.entregado).slice(0, 10);
   const lista = tab === "pendientes" ? pend : listos;
 
   const nombreProd = (e: Encargo) => {
@@ -53,6 +57,7 @@ function Encargos() {
     return [e.codigo, n].filter(Boolean).join(" · ");
   };
 
+  if (venta) return <VentaForm encargo={venta} onListo={() => setVenta(null)} />;
   if (modo) {
     return (
       <div className="space-y-5">
@@ -141,8 +146,7 @@ function Encargos() {
             {tab === "pendientes" ? (
               <button
                 onClick={() => {
-                  actions.marcarLlego(e.id);
-                  setTab("listos");
+                  if (intentar(() => actions.marcarLlego(e.id))) setTab("listos");
                 }}
                 className="flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-lg font-bold text-primary-foreground"
               >
@@ -159,10 +163,10 @@ function Encargos() {
                   <MessageCircle className="size-6" /> Avisar por WhatsApp que llegó
                 </a>
                 <button
-                  onClick={() => actions.toggleEncargo(e.id)}
+                  onClick={() => setVenta(e)}
                   className="flex h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 border-success text-lg font-bold"
                 >
-                  <Check className="size-6" /> Entregado y cobrado
+                  <Check className="size-6" /> Registrar entrega y venta
                 </button>
               </>
             )}
@@ -170,7 +174,7 @@ function Encargos() {
             <div className="flex justify-between text-base">
               {tab === "listos" ? (
                 <button
-                  onClick={() => actions.marcarLlego(e.id, false)}
+                  onClick={() => intentar(() => actions.marcarLlego(e.id, false))}
                   className="flex items-center gap-1 p-2 text-muted-foreground"
                 >
                   <Undo2 className="size-5" /> Aún no llega
@@ -179,14 +183,16 @@ function Encargos() {
                 <span />
               )}
               <button
-                onClick={() =>
-                  confirm(`¿Borrar el encargo de ${e.cliente}?`) && actions.borrarEncargo(e.id)
-                }
+                onClick={() => {
+                  const motivo = prompt(`Motivo para anular el encargo de ${e.cliente}:`);
+                  if (motivo !== null) intentar(() => actions.borrarEncargo(e.id, motivo));
+                }}
                 className="flex items-center gap-1 p-2 text-muted-foreground"
               >
-                <Trash2 className="size-5" /> Borrar
+                <Trash2 className="size-5" /> Anular
               </button>
             </div>
+            <VersionesRegistro clave={`encargo:${e.id}`} />
           </article>
         );
       })}
@@ -201,10 +207,10 @@ function Encargos() {
                   <b>{e.cliente}</b> · {e.codigo || "—"}
                 </span>
                 <button
-                  onClick={() => actions.toggleEncargo(e.id)}
+                  onClick={() => intentar(() => actions.toggleEncargo(e.id))}
                   className="p-2 text-sm text-muted-foreground underline"
                 >
-                  Deshacer
+                  {e.ventaId ? "Corrige su venta en Cobros" : "Deshacer"}
                 </button>
               </li>
             ))}
@@ -231,8 +237,19 @@ function FormEncargo({ onListo }: { onListo: () => void }) {
         e.preventDefault();
         if (!cliente.trim()) return;
         const p = Number(precio.replace(/\D/g, ""));
-        actions.addEncargo({ cliente: cliente.trim(), codigo: c, nota: "", precio: p || sugerido });
-        onListo();
+        if (
+          intentar(
+            () =>
+              actions.addEncargo({
+                cliente: cliente.trim(),
+                codigo: c,
+                nota: "",
+                precio: p || sugerido,
+              }),
+            "Encargo guardado en este teléfono.",
+          )
+        )
+          onListo();
       }}
     >
       <label className="block text-lg font-bold">

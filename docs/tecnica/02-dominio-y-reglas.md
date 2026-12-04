@@ -1,123 +1,64 @@
 # Dominio y reglas de negocio
 
-El núcleo de PaMaRa Bodega es el `State` de [`src/lib/store.ts`](../../src/lib/store.ts). Las entidades de este capítulo son **objetos del estado local**, no un esquema SQL físico. Sin embargo, productos y precios **también** existen en las tablas reales `productos` y `ajustes_tienda`; cobros, encargos y teléfonos se respaldan en `backups.data`. El dominio nace de operaciones concretas: recibir mercadería, vender fiado, abonar, entregar un encargo y consultar disponibilidad.
+Las reglas se ejecutan en [`registro.ts`](../../src/lib/registro.ts), tanto para la vista previa local como en el servidor autenticado. PostgreSQL confirma los cambios relacionados en una sola transacción. El `State` de [`store.ts`](../../src/lib/store.ts) es la representación que utiliza la interfaz.
 
-## Modelo de dominio
+## Relaciones
 
 ```mermaid
 erDiagram
-  STATE ||--o{ DEUDA : contiene
-  STATE ||--o{ PRODUCTO : contiene
-  STATE ||--o{ ENCARGO : contiene
-  STATE ||--o| PRECIOS : configura
-  STATE ||--o{ TELEFONO : asocia
-  DEUDA ||--o{ ABONO : recibe
-  DEUDA ||--o{ CUOTA : planifica
-  PRODUCTO o|..o{ ENCARGO : "referencia por codigo"
-  PRODUCTO o|..o{ DEUDA : "referencia por codigo"
-  DEUDA {
-    string id
-    string cliente
-    string codigo
-    number total
-    string creada
-  }
-  ABONO {
-    number monto
-    string fecha
-  }
-  CUOTA {
-    string id
-    number monto
-    string fecha
-    boolean pagada
-  }
-  PRODUCTO {
-    string codigo
-    string nombre
-    number stock
-    number precio_opcional
-    boolean enBoutique_opcional
-  }
-  ENCARGO {
-    string id
-    string cliente
-    string codigo
-    boolean entregado
-    number precio_opcional
-  }
-  PRECIOS {
-    number base
-    number recargoEncargo
-    number descuentoRemate
-  }
+    CLIENTE ||--o{ VENTA : identifica
+    VENTA o|--|| DEUDA : registra
+    VENTA ||--|{ LINEA : contiene
+    PRODUCTO ||--o{ LINEA : referencia
+    DEUDA ||--o{ ABONO : recibe
+    DEUDA ||--o{ CUOTA : planifica
+    PRODUCTO ||--o{ MOVIMIENTO : registra
+    VENTA o|--o{ MOVIMIENTO : origina
 ```
 
-**Lectura del diagrama:** el enlace a Producto se realiza mediante código, no mediante clave foránea. `telefonos` es un diccionario `cliente → teléfono`; no existe una entidad Cliente normalizada con identificador propio. `Precios` es opcional en el objeto persistido: se usan valores iniciales si aún no está configurado.
+Estas relaciones se mantienen mediante identificadores en los documentos de negocio. No representan claves foráneas SQL entre tablas separadas. Las cuentas anteriores pueden no tener una venta vinculada: no se inventan ventas ni movimientos de inventario para reconstruir ese pasado.
 
-## Reglas ejecutadas
+Los clientes nuevos tienen identificador propio. Dos personas con el mismo nombre pueden conservar cuentas diferentes. Los productos mantienen su código; cambiarlo requiere crear otro producto para preservar las referencias anteriores.
 
-| Regla              | Implementación                                                                                                                            |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Saldo de deuda     | `max(0, total - suma(abonos.monto))`.                                                                                                     |
-| Cuotas             | Se ordenan por fecha y se marcan pagadas cuando el total abonado cubre la secuencia; una cuota pendiente no es un abono.                  |
-| Códigos            | `normCodigo()` reconoce `H`, `M`, `T`; convierte `F` → `M` y `J` → `T` y completa al menos dos dígitos.                                   |
-| Existencias        | `ajustarStock()` aplica `max(0, stock + delta)`. Una entrada registra `fechaIngreso` en ciertos casos; una salida registra `ultimaVenta`. |
-| Reposición         | Producto sin stock con encargo pendiente o venta registrada dentro de los 30 días previos.                                                |
-| Liquidación        | Stock positivo y 30 días o más sin movimiento según fechas disponibles.                                                                   |
-| Precio propio      | `p.precio                                                                                                                                 |     | cfg.base`; si el precio del producto es 0 se aplica el precio base. |
-| Estado sin stock   | Precio base + recargo por encargo.                                                                                                        |
-| Estado liquidación | `max(0, base - cfg.descuentoRemate)`.                                                                                                     |
-| Estado normal      | Precio base sin ajuste.                                                                                                                   |
+## Ventas y pagos
 
-Los valores iniciales son **$15.000 CLP** (base), **+$2.000** (encargo) y **−$3.000** (liquidación). Se pueden cambiar desde Ajustes y, con sesión de administradora, sincronizar en `ajustes_tienda`.
+- Una venta contiene una o varias líneas, cantidades enteras positivas y el precio acordado por unidad. El total debe ser positivo.
+- La venta, su cuenta, el pago inicial y las salidas de inventario se confirman juntos. Si falta stock o aparece una revisión incompatible, no se confirma ninguno de esos efectos.
+- Un pago al contado queda registrado por el total. En un fiado, el saldo es el total menos los abonos vigentes. No se permiten abonos negativos, nulos ni superiores al saldo.
+- El precio histórico pertenece a la venta: cambiar el catálogo no cambia una compra anterior.
+- Los compromisos de pago se ordenan por fecha. El pago inicial de una venta nueva no vuelve a contarse como un abono posterior a sus cuotas. Las cuotas admiten pagos parciales.
+- El abono por voz requiere seleccionar la cuenta cuando existen varias coincidencias. No se asigna automáticamente a la primera deuda por nombre.
 
-## Estado calculado de un producto
+Ejemplo: dos unidades a $17.000 y un pago inicial de $5.000 generan una venta por $34.000, saldo de $29.000 y salida de dos unidades.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Encargo: stock <= 0
-  [*] --> EnStock: stock > 0 y movimiento reciente
-  [*] --> Liquidacion: stock > 0 y 30 dias sin movimiento
-  EnStock --> Encargo: stock llega a 0
-  Liquidacion --> Encargo: stock llega a 0
-  Encargo --> EnStock: reposicion y movimiento reciente
-  EnStock --> Liquidacion: transcurren 30 dias
-  Liquidacion --> EnStock: nuevo movimiento
-```
+## Correcciones
 
-No hay un campo persistido para `estado` en el producto: se **calcula** al consultar el precio. Si faltan fechas de movimiento, `diasQuieto()` devuelve 0, por lo que no se declara liquidación de manera automática.
+Corregir un abono anula su registro anterior y, si corresponde, añade el importe correcto vinculado al original. Anularlo con importe cero conserva lo registrado y su motivo.
 
-## Estados de cobros y encargos
+Corregir una venta actualiza sus líneas, el total de su cuenta y la diferencia de inventario. El nuevo total no puede ser menor que los pagos vigentes. Para anular una venta primero deben revertirse los pagos recibidos; la acción de anulación devuelve sus unidades al inventario. Una cuenta antigua sin venta vinculada no genera una devolución de stock supuesta.
 
-```mermaid
-stateDiagram-v2
-  [*] --> Pendiente: registrar fiado con saldo > 0
-  [*] --> Saldada: registrar fiado con saldo = 0
-  Pendiente --> Pendiente: añadir abono parcial
-  Pendiente --> Saldada: abonos cubren el total
-  Saldada --> [*]: permanece en historial hasta borrar
-```
+La entrega de un encargo puede registrarse con una venta vinculada. Su anulación reabre el encargo. Las entregas vinculadas se corrigen desde la venta, para conservar la relación.
 
-```mermaid
-stateDiagram-v2
-  [*] --> PorEntregar: crear encargo
-  PorEntregar --> Entregado: marcar entregado
-  Entregado --> PorEntregar: desmarcar
-  PorEntregar --> [*]: borrar
-  Entregado --> [*]: borrar
-```
+Cada confirmación conserva fecha de servidor, cuenta autora, motivo y versiones afectadas. Recuperar una versión crea otro cambio: mantiene los pagos posteriores y valida de nuevo las existencias. Los movimientos de stock se corrigen mediante nuevos movimientos.
 
-El saldo determina si una deuda está pendiente o saldada. El encargo conserva el indicador `entregado`, que se puede marcar o desmarcar. Ambos registros se pueden eliminar.
+## Inventario y precios
 
-## Consideraciones al modificar operaciones
+| Regla                 | Comportamiento                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| Existencias           | Se rechazan salidas que produzcan stock negativo; no se oculta el exceso aplicando cero.                 |
+| Llegada de mercadería | Registra cantidades y movimientos de entrada. Una captura de varias líneas se guarda como una operación. |
+| Ajuste desde la ficha | Cambiar el stock existente exige indicar el motivo.                                                      |
+| Retirar producto      | Requiere cero existencias; conserva el registro y su historial.                                          |
+| Reposición            | Se sugieren productos agotados con encargos pendientes o ventas recientes.                               |
+| Liquidación           | Stock positivo y al menos 30 días sin movimiento, según fechas disponibles.                              |
+| Precio normal         | Precio propio, o precio base si no está definido.                                                        |
+| Sin stock             | Precio base más recargo por encargo.                                                                     |
+| Liquidación           | Precio base menos descuento, con mínimo cero.                                                            |
 
-- `actions.abonar()` agrega el monto recibido; el flujo que lo llama debe comprobar que sea positivo y corresponda al saldo.
-- Una venta fiada por voz reduce una unidad de stock si hay código, **aunque el dictado haya indicado otra cantidad**; es el comportamiento actual de `VoiceCapture.guardar()`.
-- `upsertProducto()` reemplaza el objeto completo que coincide en código; un formulario debe preservar campos opcionales para no perder opciones como `enBoutique`.
-- `uid()` genera identificadores locales con `Math.random()`.
-- Los días se calculan usando `hoy()` con fecha derivada de `toISOString()` (UTC); probar el límite de día según hora de Chile.
+Los valores iniciales siguen siendo $15.000 CLP, recargo de $2.000 y descuento de $3.000. Los importes nuevos se registran en pesos enteros. `hoy()` utiliza el día de Chile y `uid()` genera UUID con `crypto.randomUUID()`.
 
-Los productos y precios se sincronizan desde `productosSync.ts` a tablas SQL; la representación de `State` no debe confundirse con la persistencia física.
+## Resumen de cuenta
 
-[IA y confirmación](04-captura-e-ia.md) · [Persistencia real](03-persistencia-y-sincronizacion.md)
+El resumen agrupa las compras de un cliente por su identificador, conserva sus precios acordados y muestra pagos vigentes, saldo y próximos compromisos. Se revisa antes de abrir WhatsApp o imprimir. Los cambios pendientes se señalan como provisionales; los conflictos y las diferencias de importes anteriores deben resolverse antes de compartir.
+
+[Persistencia](03-persistencia-y-sincronizacion.md) · [Captura asistida](04-captura-e-ia.md) · [Funciones](../general/02-alcance-y-funciones.md)

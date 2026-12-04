@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Camera, Loader2, Mic, Minus, Plus, Square, X } from "lucide-react";
 import { toast } from "sonner";
+import { intentar } from "@/lib/registro-ui";
 import { avisarMotor } from "@/lib/motor";
 import { interpretarBodega, transcribir, type ItemBodega } from "@/lib/ai.functions";
 import { escucharNativo, transcribirConRespaldo, type Escucha } from "@/lib/vozNativa";
@@ -40,6 +41,7 @@ async function fotoReducida(file: File): Promise<string> {
 }
 
 export function BodegaCapture() {
+  const guardando = useRef(false);
   const tx = useServerFn(transcribir);
   const ai = useServerFn(interpretarBodega);
   const { productos } = useStore();
@@ -97,6 +99,7 @@ export function BodegaCapture() {
     p: Promise<{ items: ItemBodega[]; motor?: "groq" }>,
     id = sesion.current,
   ) {
+    guardando.current = false;
     setPendientes((n) => n + 1);
     try {
       const r = await p;
@@ -192,28 +195,32 @@ export function BodegaCapture() {
   }
 
   function guardar() {
+    if (guardando.current) return;
+    guardando.current = true;
     const lista = filas.filter((f) => f.cantidad > 0);
-    for (const f of lista) {
-      if (f.codigo) actions.ajustarStock(f.codigo, f.cantidad);
-      else {
-        const ex = productos.find(
-          (p) => esOtro(p) && p.nombre.toLowerCase() === f.nombre.toLowerCase(),
-        );
-        if (ex) actions.ajustarStock(ex.codigo, f.cantidad);
-        else
-          actions.upsertProducto({
-            codigo: `O-${uid()}`,
-            nombre: f.nombre,
-            stock: f.cantidad,
-            tipo: "otro",
-            fechaIngreso: hoy(),
-          });
-      }
-    }
-    toast.success(
-      `¡Listo! Sumé ${lista.reduce((a, f) => a + f.cantidad, 0)} productos a la bodega 📦`,
-    );
-    cerrar();
+    const lineas = lista.map((f) => {
+      const ex = f.codigo
+        ? productos.find((p) => p.codigo === f.codigo)
+        : productos.find((p) => esOtro(p) && p.nombre.toLowerCase() === f.nombre.toLowerCase());
+      return {
+        producto: ex ?? {
+          codigo: f.codigo || `O-${uid()}`,
+          nombre: f.nombre,
+          stock: 0,
+          tipo: f.codigo ? ("perfume" as const) : ("otro" as const),
+          fechaIngreso: hoy(),
+        },
+        cantidad: f.cantidad,
+      };
+    });
+    if (
+      intentar(
+        () => actions.ejecutar({ tipo: "ingreso", productos: lineas }),
+        `Llegada de ${lista.reduce((a, f) => a + f.cantidad, 0)} unidades guardada en este teléfono.`,
+      )
+    )
+      cerrar();
+    else guardando.current = false;
   }
 
   function cerrar() {

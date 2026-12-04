@@ -3,11 +3,12 @@ import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/firebase_messaging";
 
-type Cuota = { id: string; monto: number; fecha: string; pagada: boolean };
+type Cuota = { id: string; monto: number; fecha: string; pagada: boolean; abonado?: number };
 type Deuda = {
+  anulada?: boolean;
   cliente: string;
   total: number;
-  abonos: { monto: number; fecha: string }[];
+  abonos: { monto: number; fecha: string; anulado?: boolean }[];
   cuotas: Cuota[];
 };
 type BackupData = { deudas?: Deuda[] };
@@ -17,14 +18,20 @@ function hoyChile() {
 }
 
 function saldo(d: Deuda) {
-  return Math.max(0, d.total - (d.abonos ?? []).reduce((a, b) => a + b.monto, 0));
+  return d.anulada
+    ? 0
+    : Math.max(
+        0,
+        d.total - (d.abonos ?? []).filter((b) => !b.anulado).reduce((a, b) => a + b.monto, 0),
+      );
 }
 
 function proximaCuota(d: Deuda): Cuota | null {
   return (
     [...(d.cuotas ?? [])]
       .filter((c) => !c.pagada)
-      .sort((a, b) => a.fecha.localeCompare(b.fecha))[0] ?? null
+      .sort((a, b) => a.fecha.localeCompare(b.fecha))
+      .map((c) => ({ ...c, monto: c.monto - (c.abonado ?? 0) }))[0] ?? null
   );
 }
 

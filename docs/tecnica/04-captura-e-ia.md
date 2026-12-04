@@ -80,6 +80,6 @@ Las funciones limitan la longitud de texto y el tamaño de las entradas. Las cre
 
 ## Revisión de resultados
 
-La validación comprueba la estructura de la respuesta; la persona revisa códigos, cantidades, montos y fechas. Un fiado por voz descuenta actualmente una unidad si tiene código, independientemente del campo `cantidad`. Las pruebas deben incluir red lenta, permisos denegados y cierre de una captura mientras hay respuestas pendientes.
+La validación comprueba la estructura de la respuesta; la persona revisa códigos, cantidades, montos y fechas. Una venta o fiado abre una propuesta editable que conserva la cantidad indicada y vincula inventario, cuenta y pago. Cuando un abono coincide con varias cuentas, la persona elige la cuenta concreta. Las pruebas incluyen red lenta, permisos denegados y cierre de una captura mientras hay respuestas pendientes.
 
 [Dominio y efectos](02-dominio-y-reglas.md) · [Casos de prueba](../desarrollo/03-pruebas-y-limitaciones.md)
