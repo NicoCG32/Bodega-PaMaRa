@@ -71,6 +71,13 @@
       "when": 1796338340439,
       "tag": "0009_registro_versionado",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796345434792,
+      "tag": "0010_aplicar_registro_pendiente_noop",
+      "breakpoints": true
     }
   ]
 }
