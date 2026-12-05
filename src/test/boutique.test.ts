@@ -50,7 +50,7 @@ describe("Boutique", () => {
   });
   it("el pedido abre el WhatsApp de la tienda", () => {
     const url = linkPedido([{ item: aPublico(ps)[0]!, cantidad: 1 }], "Coquimbo");
-    expect(url.startsWith("https://wa.me/56935774427?text=")).toBe(true);
+    expect(url.startsWith("https://wa.me/56944788554?text=")).toBe(true);
     expect(decodeURIComponent(url)).toContain("Comuna de entrega: Coquimbo");
   });
 });
