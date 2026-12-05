@@ -8,12 +8,18 @@ async function comprimir(file: File): Promise<Blob> {
   const max = 1200;
   const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * s);
-  c.height = Math.round(bmp.height * s);
-  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise((ok, mal) =>
-    c.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo leer la foto"))), "image/jpeg", 0.8),
-  );
+  try {
+    c.width = Math.round(bmp.width * s);
+    c.height = Math.round(bmp.height * s);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise<Blob>((ok, mal) =>
+      c.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo leer la foto"))), "image/jpeg", 0.8),
+    );
+  } finally {
+    bmp.close();
+    c.width = 0;
+    c.height = 0;
+  }
 }
 
 /** Sube la foto y devuelve su ruta guardada. */

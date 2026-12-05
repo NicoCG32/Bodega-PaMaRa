@@ -41,6 +41,8 @@ const combinar = (base: Registro[], nuevos: Registro[]) => {
 export class Sincronizador {
   readonly prefijo: string;
   private base: Registro[] = [];
+  private baseSerializada = "[]";
+  private cacheLeida: string | null = null;
   private ultimo: string | null = null;
   private listo = false;
   private trabajo: Promise<void> | undefined;
@@ -60,14 +62,22 @@ export class Sincronizador {
   }
   private recargarBase() {
     const raw = this.almacen.getItem(this.prefijo + "base");
-    if (!raw) return;
+    if (!raw) {
+      this.cacheLeida = null;
+      return;
+    }
+    if (raw === this.cacheLeida) return;
     const cache = JSON.parse(raw) as { registros: Registro[]; fecha: string };
     if (
       !Array.isArray(cache.registros) ||
       cache.registros.some((r) => !r.clave || !Number.isSafeInteger(r.revision))
     )
       throw new Error("La copia local necesita revisión. No se ha sustituido ni eliminado.");
-    this.base = combinar(this.base, cache.registros);
+    const registros = combinar(this.base, cache.registros);
+    const serializada = JSON.stringify(registros);
+    if (serializada !== this.baseSerializada) this.base = registros;
+    this.baseSerializada = serializada;
+    this.cacheLeida = raw;
     this.ultimo = cache.fecha;
     this.listo = true;
   }
@@ -115,9 +125,17 @@ export class Sincronizador {
     this.almacen.setItem(this.prefijo + "op:" + p.operacion.id, JSON.stringify(p));
   }
   private guardarBase(nuevos: Registro[], fecha: string) {
+    this.recargarBase();
     const registros = combinar(this.base, nuevos);
-    this.almacen.setItem(this.prefijo + "base", JSON.stringify({ registros, fecha }));
-    this.base = registros;
+    const serializada = JSON.stringify(registros);
+    if (!this.cacheLeida || serializada !== this.baseSerializada) {
+      const raw = JSON.stringify({ registros, fecha });
+      // Persist before publishing: quota failures must retain the pending operation.
+      this.almacen.setItem(this.prefijo + "base", raw);
+      this.cacheLeida = raw;
+      this.baseSerializada = serializada;
+      this.base = registros;
+    }
     this.ultimo = fecha;
     this.listo = true;
   }

@@ -31,13 +31,18 @@ async function fotoReducida(file: File): Promise<string> {
   const img = await createImageBitmap(file);
   const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
-  c.width = Math.round(img.width * escala);
-  c.height = Math.round(img.height * escala);
-  const ctx = c.getContext("2d");
-  if (!ctx) throw new Error("No pude preparar la foto. Intenta otra vez.");
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  img.close();
-  return c.toDataURL("image/jpeg", 0.85);
+  try {
+    c.width = Math.round(img.width * escala);
+    c.height = Math.round(img.height * escala);
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("No pude preparar la foto. Intenta otra vez.");
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85);
+  } finally {
+    img.close();
+    c.width = 0;
+    c.height = 0;
+  }
 }
 
 export function BodegaCapture() {

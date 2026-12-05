@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Sincronizador, type Transporte, type EstadoSync } from "@/lib/sincronizacion";
 import {
   aplicarCambios,
@@ -73,6 +73,28 @@ function servidor() {
   };
 }
 describe("Cola durable y conflictos entre dispositivos", () => {
+  it("no reescribe ni reemplaza la caché cuando solo cambia la hora de consulta", async () => {
+    const srv = servidor();
+    const local = almacen();
+    const escribir = vi.spyOn(local, "setItem");
+    const notificar = vi.fn();
+    const motor = new Sincronizador("ana", local, srv.t, notificar);
+    await motor.sincronizar();
+    const anterior = motor.confirmados();
+    escribir.mockClear();
+    srv.t.leer = async () => ({ registros: structuredClone(anterior), fecha: "2026-12-05" });
+    await motor.sincronizar();
+    expect(motor.confirmados()).toBe(anterior);
+    expect(escribir).not.toHaveBeenCalled();
+    expect(notificar.mock.lastCall?.[1].ultimo).toBe("2026-12-05");
+    srv.t.leer = async () => ({
+      registros: [{ ...anterior[0]!, datos: { codigo: "H-01", stock: 7 } }],
+      fecha,
+    });
+    await motor.sincronizar();
+    expect(motor.confirmados()[0]?.datos).toEqual({ codigo: "H-01", stock: 7 });
+    expect(escribir).toHaveBeenCalledTimes(1);
+  });
   it("recupera pendientes de una copia y no reaplica uno ya confirmado", async () => {
     const srv = servidor();
     const origen = new Sincronizador(

@@ -9,16 +9,14 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 
-import { AppShell } from "@/components/AppShell";
-import { CuentaLista } from "@/components/SyncPanel";
-import { AdminGate } from "@/components/AdminGate";
+import { EsperaPagina } from "@/components/EsperaPagina";
 import { Toaster } from "@/components/ui/sonner";
-import { initCloudSync } from "@/lib/cloudSync";
-import { supabase } from "@/integrations/supabase/client";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+
+const BodegaShell = lazy(() => import("@/components/BodegaShell"));
 
 function NotFoundComponent() {
   return (
@@ -130,17 +128,6 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const router = useRouter();
-
-  useEffect(() => {
-    initCloudSync();
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [router, queryClient]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -158,10 +145,8 @@ function ShellSegunRuta({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   if (path === "/") return <>{children}</>;
   return (
-    <AppShell>
-      <AdminGate>
-        <CuentaLista>{children}</CuentaLista>
-      </AdminGate>
-    </AppShell>
+    <Suspense fallback={<EsperaPagina />}>
+      <BodegaShell>{children}</BodegaShell>
+    </Suspense>
   );
 }
