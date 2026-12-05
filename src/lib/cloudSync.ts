@@ -15,6 +15,7 @@ const oyentes = new Set<() => void>();
 let ultimaConsulta = 0;
 let siguienteConsulta = 0;
 let fallos = 0;
+let reprogramar: (() => void) | undefined;
 function publicar(s: EstadoSync) {
   estado = s;
   oyentes.forEach((l) => l());
@@ -66,6 +67,7 @@ export async function sincronizarAhora() {
     ultimaConsulta = Date.now();
     fallos = estado.estado === "error" ? fallos + 1 : 0;
     siguienteConsulta = ultimaConsulta + Math.min(300_000, 60_000 * 2 ** Math.min(fallos, 3));
+    reprogramar?.();
   }
   if (navigator.locks) {
     await navigator.locks.request(
@@ -168,14 +170,24 @@ export function initCloudSync() {
   window.addEventListener("focus", comprobar);
   window.addEventListener("storage", alCambiarAlmacen);
   document.addEventListener("visibilitychange", comprobar);
-  const timer = window.setInterval(() => {
-    if (Date.now() >= siguienteConsulta) comprobar();
-  }, 15_000);
+  let timer: number;
+  reprogramar = function programar() {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(
+      () => {
+        comprobar();
+        programar();
+      },
+      Math.max(60_000, siguienteConsulta - Date.now()),
+    );
+  };
+  reprogramar();
   return () => {
     vivo = false;
     started = false;
     auth.subscription.unsubscribe();
-    window.clearInterval(timer);
+    window.clearTimeout(timer);
+    reprogramar = undefined;
     window.removeEventListener("online", alConectar);
     window.removeEventListener("focus", comprobar);
     window.removeEventListener("storage", alCambiarAlmacen);
