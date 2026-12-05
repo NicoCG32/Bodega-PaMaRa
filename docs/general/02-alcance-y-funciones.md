@@ -54,6 +54,8 @@ La Boutique muestra cuatro presentaciones de frasco y estuche, y cada ficha de p
 
 En Bodega, **Crear un collage** permite elegir de uno a seis perfumes publicados y preparar dos imágenes: una cuadrada para publicaciones (1080 × 1080) y otra vertical para estados (1080 × 1920). El título y el mensaje son editables; el mensaje inicial es «A pedido · Consulta por WhatsApp». Los precios están ocultos al comenzar y, al activarlos, se aplica la misma regla de precios que en la Boutique. Los frascos y estuches correspondientes también se pueden incluir u ocultar.
 
+Durante la creación se muestran las imágenes cargadas y el formato que se está preparando. **Cancelar creación** permite detener el trabajo; salir del editor también lo cancela. Se cargan hasta tres imágenes a la vez y los formatos se procesan uno después del otro para limitar el uso de memoria.
+
 Tras generar las imágenes, se puede revisar cada formato y guardarlo como JPEG. En teléfonos con uso compartido de archivos aparece también **Compartir imagen**. La composición se hace en el navegador con las referencias existentes del catálogo, sin subir imágenes ni cambiar el inventario. Los productos marcados como privados quedan fuera de la selección.
 
 ## Alcance actual
