@@ -48,6 +48,7 @@ export function CuentaLista({ children }: { children: ReactNode }) {
 export function SyncPanel() {
   const s = useSincronizacion();
   const [ocupado, setOcupado] = useState(false);
+  const [comprobando, setComprobando] = useState(false);
   const textos = {
     cargando: "Comprobando tu cuenta…",
     sincronizado: "Sincronizado con la nube",
@@ -76,9 +77,17 @@ export function SyncPanel() {
         <button
           type="button"
           className="min-h-11 underline"
-          onClick={() => void sincronizarAhora()}
+          disabled={comprobando}
+          onClick={async () => {
+            setComprobando(true);
+            try {
+              await sincronizarAhora();
+            } finally {
+              setComprobando(false);
+            }
+          }}
         >
-          Volver a sincronizar
+          {comprobando ? "Comprobando cambios…" : "Volver a sincronizar"}
         </button>
       )}
       {primero && (

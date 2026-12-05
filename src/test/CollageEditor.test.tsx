@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CollageEditor } from "@/components/CollageEditor";
 import { FORMATOS_COLLAGE, MENSAJE_COLLAGE } from "@/lib/collage";
@@ -72,5 +72,33 @@ describe("Crear un collage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Crear mis dos imágenes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Revisa tu conexión");
     expect(screen.getByRole("button", { name: "Crear mis dos imágenes" })).toBeEnabled();
+  });
+  it("muestra avance real, permite cancelar y no publica resultados tardíos", async () => {
+    let terminar!: (r: unknown[]) => void;
+    crearCollages.mockImplementation((_items, _opciones, progreso) => {
+      progreso.informar("Cargando imágenes: 1 de 3");
+      return new Promise((resolve) => {
+        terminar = resolve;
+      });
+    });
+    render(<CollageEditor />);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Elegir/ })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Crear mis dos imágenes" }));
+    await screen.findByText("Cargando imágenes: 1 de 3");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar creación" }));
+    expect(crearCollages.mock.calls[0]?.[2].signal.aborted).toBe(true);
+    await act(async () => terminar([]));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Guardar imagen" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Crear mis dos imágenes" })).toBeEnabled();
+  });
+  it("cancela el trabajo al salir de la pantalla", async () => {
+    crearCollages.mockImplementation(() => new Promise(() => {}));
+    const { unmount } = render(<CollageEditor />);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Elegir/ })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Crear mis dos imágenes" }));
+    await waitFor(() => expect(crearCollages).toHaveBeenCalledTimes(1));
+    unmount();
+    expect(crearCollages.mock.calls[0]?.[2].signal.aborted).toBe(true);
   });
 });

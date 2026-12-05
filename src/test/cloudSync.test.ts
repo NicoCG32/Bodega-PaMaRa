@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   resolver: undefined as undefined | ((r: { data: { session: { user: { id: string } } } }) => void),
   evento: undefined as undefined | ((e: string, s: { user: { id: string } } | null) => void),
@@ -19,9 +19,19 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("@/lib/registro.functions", () => ({ leerBodega: mocks.leer, guardarBodega: vi.fn() }));
-import { getState } from "@/lib/store";
-import { initCloudSync } from "@/lib/cloudSync";
+import { getState, subscribe } from "@/lib/store";
+import { initCloudSync, sincronizarAhora } from "@/lib/cloudSync";
+let detener: ReturnType<typeof initCloudSync>;
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  mocks.leer.mockReset().mockResolvedValue(JSON.stringify({ registros: [], fecha: "2026-12-05" }));
+});
 afterEach(() => {
+  detener?.();
+  vi.restoreAllMocks();
   vi.clearAllTimers();
   vi.useRealTimers();
 });
@@ -51,7 +61,7 @@ describe("Cambio de cuenta y coordinación de pestañas", () => {
         fecha: "2026-12-03T15:00:00Z",
       }),
     );
-    initCloudSync();
+    detener = initCloudSync();
     mocks.evento!("SIGNED_IN", { user: { id: "cuenta-nueva" } });
     await vi.waitFor(() => expect(getState().deudas[0]?.cliente).toBe("Cuenta nueva"));
     mocks.resolver!({ data: { session: { user: { id: "cuenta-antigua" } } } });
@@ -69,5 +79,58 @@ describe("Cambio de cuenta y coordinación de pestañas", () => {
     mocks.evento!("SIGNED_OUT", null);
     expect(getState().deudas).toHaveLength(0);
     expect(localStorage.getItem("pamara-ayn-v1")).toBe("original intacto");
+  });
+  it("consulta una vez por minuto, no reconstruye datos sin cambios y se pausa en segundo plano", async () => {
+    detener = initCloudSync();
+    mocks.evento!("SIGNED_IN", { user: { id: "ana" } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.leer).toHaveBeenCalledTimes(1);
+    const cambio = vi.fn();
+    const dejarDeEscuchar = subscribe(cambio);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.leer).toHaveBeenCalledTimes(2);
+    expect(cambio).not.toHaveBeenCalled();
+    dejarDeEscuchar();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(mocks.leer).toHaveBeenCalledTimes(2);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.leer).toHaveBeenCalledTimes(3);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.leer).toHaveBeenCalledTimes(3);
+  });
+  it("respeta la desconexión y permite comprobar manualmente sin esperar al siguiente ciclo", async () => {
+    detener = initCloudSync();
+    mocks.evento!("SIGNED_IN", { user: { id: "ana" } });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(mocks.leer).toHaveBeenCalledTimes(1);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    await sincronizarAhora();
+    expect(mocks.leer).toHaveBeenCalledTimes(3);
+  });
+  it("espacia los reintentos fallidos y la salida del área privada elimina listeners y temporizadores", async () => {
+    mocks.leer.mockRejectedValue(new Error("Conexión interrumpida"));
+    detener = initCloudSync();
+    mocks.evento!("SIGNED_IN", { user: { id: "ana" } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.leer).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.leer).toHaveBeenCalledTimes(2);
+    detener?.();
+    mocks.resolver!({ data: { session: { user: { id: "tardia" } } } });
+    window.dispatchEvent(new Event("online"));
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(mocks.leer).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(localStorage.getItem("pamara:cuenta:tardia:base")).toBeNull();
+    detener = undefined;
   });
 });

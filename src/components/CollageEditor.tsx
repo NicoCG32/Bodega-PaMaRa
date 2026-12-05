@@ -24,6 +24,8 @@ export function CollageEditor() {
     mostrarPresentaciones: true,
   });
   const [ocupado, setOcupado] = useState(false);
+  const [progreso, setProgreso] = useState("");
+  const trabajo = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [formato, setFormato] = useState("cuadrado");
@@ -32,6 +34,7 @@ export function CollageEditor() {
     montado.current = true;
     return () => {
       montado.current = false;
+      trabajo.current?.abort();
     };
   }, []);
   useEffect(
@@ -81,22 +84,33 @@ export function CollageEditor() {
     setOpciones((prev) => ({ ...prev, [campo]: valor }));
   }
   async function generar() {
+    if (trabajo.current) return;
+    const tarea = new AbortController();
+    trabajo.current = tarea;
     setOcupado(true);
+    setProgreso("Abriendo el editor de imágenes…");
     setError("");
     setResultado(null);
     try {
       const { crearCollages } = await import("@/lib/collage-render");
-      const nuevos = await crearCollages(seleccion, opciones);
-      if (montado.current)
+      tarea.signal.throwIfAborted();
+      const nuevos = await crearCollages(seleccion, opciones, {
+        signal: tarea.signal,
+        informar: (mensaje) => {
+          if (montado.current) setProgreso(mensaje);
+        },
+      });
+      if (montado.current && !tarea.signal.aborted)
         setResultado({
           key,
           archivos: nuevos.map((a) => ({ ...a, url: URL.createObjectURL(a.archivo) })),
         });
     } catch (e) {
-      if (montado.current)
+      if (montado.current && !tarea.signal.aborted)
         setError(e instanceof Error ? e.message : "No se pudo crear el collage. Intenta de nuevo.");
     } finally {
       if (montado.current) setOcupado(false);
+      trabajo.current = null;
     }
   }
   async function compartir() {
@@ -268,9 +282,18 @@ export function CollageEditor() {
               <Sparkles size={20} />
               {ocupado ? "Preparando tus imágenes…" : "Crear mis dos imágenes"}
             </button>
+            {ocupado && (
+              <button
+                type="button"
+                className="mt-3 text-sm underline"
+                onClick={() => trabajo.current?.abort()}
+              >
+                Cancelar creación
+              </button>
+            )}
             <div role="status" className="collage-status">
               {ocupado
-                ? "Estamos preparando el formato cuadrado y el vertical."
+                ? progreso
                 : archivos.length
                   ? "Tus imágenes están listas. Elige un formato para guardarlo."
                   : !seleccion.length

@@ -4,6 +4,7 @@ import { conectarRegistro, getState, restoreState, type State } from "./store";
 import { estadoDesdeRegistros, type Comando } from "./registro";
 import { Sincronizador, type EstadoSync, type Pendiente } from "./sincronizacion";
 import { guardarBodega, leerBodega } from "./registro.functions";
+import type { Registro } from "./registro";
 
 let started = false;
 let usuario: string | null = null;
@@ -11,6 +12,10 @@ let motor: Sincronizador | undefined;
 let anteriorCargado: State | null = null;
 let estado: EstadoSync = { estado: "cargando", pendientes: 0, ultimo: null, mensaje: "", cola: [] };
 const oyentes = new Set<() => void>();
+let ultimaConsulta = 0;
+let siguienteConsulta = 0;
+let fallos = 0;
+let reprogramar: (() => void) | undefined;
 function publicar(s: EstadoSync) {
   estado = s;
   oyentes.forEach((l) => l());
@@ -54,16 +59,25 @@ export function useSession() {
 }
 export async function sincronizarAhora() {
   const actual = motor;
-  if (!actual) return;
+  if (!actual || !navigator.onLine) return;
+  async function ejecutar() {
+    if (motor !== actual) return;
+    await actual!.sincronizar();
+    if (motor !== actual) return;
+    ultimaConsulta = Date.now();
+    fallos = estado.estado === "error" ? fallos + 1 : 0;
+    siguienteConsulta = ultimaConsulta + Math.min(300_000, 60_000 * 2 ** Math.min(fallos, 3));
+    reprogramar?.();
+  }
   if (navigator.locks) {
     await navigator.locks.request(
       `pamara-sync:${actual.usuario}`,
       { ifAvailable: true },
       async (lock) => {
-        if (lock && motor === actual) await actual.sincronizar();
+        if (lock) await ejecutar();
       },
     );
-  } else await actual.sincronizar();
+  } else await ejecutar();
 }
 function abrirCuenta(id: string | null) {
   if (usuario === id && motor) {
@@ -74,6 +88,9 @@ function abrirCuenta(id: string | null) {
   motor = undefined;
   usuario = id;
   anteriorCargado = null;
+  ultimaConsulta = 0;
+  siguienteConsulta = 0;
+  fallos = 0;
   restoreState({});
   publicar({ estado: "cargando", pendientes: 0, ultimo: null, mensaje: "", cola: [] });
   conectarRegistro(() => {
@@ -82,6 +99,7 @@ function abrirCuenta(id: string | null) {
   if (!id) return;
   try {
     const cuenta = id;
+    let anteriores: Registro[] | undefined;
     motor = new Sincronizador(
       id,
       localStorage,
@@ -91,7 +109,10 @@ function abrirCuenta(id: string | null) {
       },
       (registros, s) => {
         if (usuario !== cuenta) return;
-        restoreState({ ...estadoDesdeRegistros(registros), actualizado: s.ultimo ?? "" });
+        if (registros !== anteriores) {
+          anteriores = registros;
+          restoreState({ ...estadoDesdeRegistros(registros), actualizado: s.ultimo ?? "" });
+        }
         publicar(s);
       },
     );
@@ -115,19 +136,26 @@ function abrirCuenta(id: string | null) {
 export function initCloudSync() {
   if (started || typeof window === "undefined") return;
   started = true;
+  let vivo = true;
   let eventos = 0;
   void supabase.auth.getSession().then(({ data }) => {
-    if (!eventos) abrirCuenta(data.session?.user.id ?? null);
+    if (vivo && !eventos) abrirCuenta(data.session?.user.id ?? null);
   });
-  supabase.auth.onAuthStateChange((_evento, s) => {
+  const { data: auth } = supabase.auth.onAuthStateChange((_evento, s) => {
+    if (!vivo) return;
     eventos++;
     const siguiente = s?.user.id ?? null;
     if (siguiente !== usuario) abrirCuenta(siguiente);
-    else queueMicrotask(() => void sincronizarAhora());
+    else queueMicrotask(comprobar);
   });
-  window.addEventListener("online", () => void sincronizarAhora());
-  window.addEventListener("focus", () => void sincronizarAhora());
-  window.addEventListener("storage", (event) => {
+  const alConectar = () => {
+    if (vivo) void sincronizarAhora();
+  };
+  function comprobar() {
+    if (vivo && document.visibilityState === "visible" && Date.now() - ultimaConsulta >= 15_000)
+      void sincronizarAhora();
+  }
+  const alCambiarAlmacen = (event: StorageEvent) => {
     if (motor && event.key?.startsWith(motor.prefijo)) {
       try {
         motor.actualizarPestana();
@@ -137,10 +165,37 @@ export function initCloudSync() {
       if (event.key.startsWith(motor.prefijo + "op:") && event.newValue !== null)
         void sincronizarAhora();
     }
-  });
-  setInterval(() => {
-    if (document.visibilityState === "visible") void sincronizarAhora();
-  }, 15_000);
+  };
+  window.addEventListener("online", alConectar);
+  window.addEventListener("focus", comprobar);
+  window.addEventListener("storage", alCambiarAlmacen);
+  document.addEventListener("visibilitychange", comprobar);
+  let timer: number;
+  reprogramar = function programar() {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(
+      () => {
+        comprobar();
+        programar();
+      },
+      Math.max(60_000, siguienteConsulta - Date.now()),
+    );
+  };
+  reprogramar();
+  return () => {
+    vivo = false;
+    started = false;
+    auth.subscription.unsubscribe();
+    window.clearTimeout(timer);
+    reprogramar = undefined;
+    window.removeEventListener("online", alConectar);
+    window.removeEventListener("focus", comprobar);
+    window.removeEventListener("storage", alCambiarAlmacen);
+    document.removeEventListener("visibilitychange", comprobar);
+    motor?.detener();
+    motor = undefined;
+    usuario = null;
+  };
 }
 export async function revisarCambio(id: string, decision: "reintentar" | "descartar") {
   if (!motor) throw new Error("Primero abre tu cuenta.");

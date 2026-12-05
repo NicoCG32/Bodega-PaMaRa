@@ -24,18 +24,14 @@ export const catalogoPublico = createServerFn({ method: "GET" }).handler(
         },
       },
     });
-    const [{ data, error }, { data: aj }] = await Promise.all([
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data, error }, { data: aj }, { data: priv }, { data: stats }] = await Promise.all([
       sb.from("productos").select("data").eq("en_boutique", true),
       sb.from("ajustes_tienda").select("precios").maybeSingle(),
+      // Read codes only; private product data never enters the public projection.
+      supabaseAdmin.from("productos").select("codigo").eq("en_boutique", false),
+      supabaseAdmin.from("ficha_stats").select("codigo, vistas"),
     ]);
-    // Códigos "Solo privado": solo se leen los códigos, nunca sus datos.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: priv } = await supabaseAdmin
-      .from("productos")
-      .select("codigo")
-      .eq("en_boutique", false);
-    // Vistas: solo para ordenar; se leen en el servidor y no se envían al público.
-    const { data: stats } = await supabaseAdmin.from("ficha_stats").select("codigo, vistas");
     const vistas = new Map((stats ?? []).map((s) => [s.codigo, s.vistas]));
     const privados = new Set((priv ?? []).map((r) => r.codigo));
     // Siempre los perfumes oficiales (a pedido) + lo que la bodega tenga en la nube.
