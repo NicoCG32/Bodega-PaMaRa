@@ -46,7 +46,9 @@ El servidor comprueba el identificador antes de recalcular una operación. Postg
 
 Los formularios de edición conservan la revisión que conocían al abrirse. Una actualización recibida mientras se edita no convierte silenciosamente el formulario antiguo en una edición de la versión nueva.
 
-La sincronización se intenta al volver a la aplicación, recuperar conexión y cada 15 segundos mientras está visible. Web Locks coordina pestañas del mismo origen cuando está disponible; la idempotencia del servidor protege los reintentos también entre otros dispositivos y dominios.
+Los cambios nuevos intentan sincronizarse de inmediato. Mientras Bodega está visible y hay conexión, se programa una comprobación cada 60 segundos; al recuperar el foco se comprueba si han pasado al menos 15 segundos desde la anterior. La reconexión también provoca un intento inmediato. Ante fallos, los reintentos automáticos se espacian hasta un máximo de cinco minutos. Las comprobaciones se pausan en segundo plano y se detienen al salir al catálogo público. Los cambios de otro dispositivo pueden tardar hasta la siguiente comprobación en aparecer.
+
+Una respuesta sin cambios actualiza la hora de comprobación sin reconstruir el estado del negocio ni reescribir toda la caché confirmada. Web Locks coordina pestañas del mismo origen cuando está disponible; la idempotencia del servidor protege los reintentos también entre otros dispositivos y dominios.
 
 ## Resolver un conflicto
 
