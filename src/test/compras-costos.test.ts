@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { descripcionRegistro } from "@/lib/registro-ui";
 import {
   aplicarCambios,
   aplicarComando,
@@ -51,6 +52,7 @@ describe("Compras y costos con historial", () => {
     expect(s.productos[0]).toMatchObject({ stock: 8 });
     expect(s.productos[0]).not.toHaveProperty("costo");
     expect(s.compras![0]).toMatchObject({ total: 12000, sumarStock: true, lineas: compra.lineas });
+    expect(descripcionRegistro("compra:compra-1", s.compras![0])).toContain("3 × H-01 a $4.000");
     expect(s.costos![0]).toMatchObject({ codigo: "H-01", unitario: 4000, compraId: "compra-1" });
   });
   it("registra una compra ya ingresada sin volver a sumar existencias", () => {
@@ -84,6 +86,7 @@ describe("Compras y costos con historial", () => {
     );
     const s = estadoDesdeRegistros(r);
     expect(s.ventas![0]!.lineas[0]).toMatchObject({ cantidad: 1, precio: 9000, costo: 4000 });
+    expect(descripcionRegistro("venta:venta-1", s.ventas![0])).toContain("costo $4.000");
     expect(s.costos![0]?.unitario).toBe(7000);
   });
   it("corregir y recuperar una venta conserva el costo de la versión elegida", () => {
