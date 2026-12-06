@@ -24,6 +24,7 @@ export function ResumenNegocio() {
   const [filas, setFilas] = useState(20);
   const r = useMemo(() => {
     try {
+      if (periodo.hasta > hoy()) return null;
       return resumenGestion(s, periodo);
     } catch {
       return null;
@@ -118,7 +119,11 @@ export function ResumenNegocio() {
         <p className="text-xs text-muted-foreground">Ambas fechas incluidas · días de Chile.</p>
       </section>
       {!r ? (
-        <p role="alert">Elige fechas válidas; el inicio debe ser anterior o igual al término.</p>
+        <p role="alert">
+          {periodo.hasta > hoy()
+            ? "El período no puede terminar después de hoy."
+            : "Elige fechas válidas; el inicio debe ser anterior o igual al término."}
+        </p>
       ) : (
         <>
           {provisional && (

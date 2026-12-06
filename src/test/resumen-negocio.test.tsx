@@ -94,4 +94,13 @@ describe("Resumen del negocio desde sus controles", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Elige fechas válidas");
     expect(screen.queryByRole("button", { name: "Descargar resumen CSV" })).not.toBeInTheDocument();
   });
+  it("no presenta cobros futuros como dinero ya recibido", () => {
+    render(<ResumenNegocio />);
+    fireEvent.click(screen.getByRole("button", { name: "Elegir fechas" }));
+    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2027-01-01" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "El período no puede terminar después de hoy",
+    );
+    expect(screen.queryByRole("button", { name: "Descargar resumen CSV" })).not.toBeInTheDocument();
+  });
 });
