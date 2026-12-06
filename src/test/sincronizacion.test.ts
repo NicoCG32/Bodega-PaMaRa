@@ -73,6 +73,22 @@ function servidor() {
   };
 }
 describe("Cola durable y conflictos entre dispositivos", () => {
+  it("confirma y conserva la capacidad de gestión, y detecta un backend anterior", async () => {
+    const srv = servidor(),
+      local = almacen(),
+      estados: EstadoSync[] = [];
+    const leerAnterior = srv.t.leer;
+    srv.t.leer = async () => ({ ...(await leerAnterior()), gestion: 1 });
+    const motor = new Sincronizador("ana", local, srv.t, (_r, s) => estados.push(s));
+    await motor.sincronizar();
+    expect(estados.at(-1)?.gestionDisponible).toBe(true);
+    const abierto: EstadoSync[] = [];
+    new Sincronizador("ana", local, srv.t, (_r, s) => abierto.push(s));
+    expect(abierto.at(-1)?.gestionDisponible).toBe(true);
+    srv.t.leer = leerAnterior;
+    await motor.sincronizar();
+    expect(estados.at(-1)?.gestionDisponible).toBe(false);
+  });
   it("no reescribe ni reemplaza la caché cuando solo cambia la hora de consulta", async () => {
     const srv = servidor();
     const local = almacen();

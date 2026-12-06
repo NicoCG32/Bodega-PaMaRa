@@ -1,9 +1,13 @@
 import { ZodError } from "zod";
 import { toast } from "sonner";
 import { clp } from "./store";
-import { tituloComando, type Comando } from "./registro";
+import { tituloComando, type Comando, type LineaCompra, type LineaVenta } from "./registro";
 
 export function descripcionComando(c: Comando) {
+  if (c.tipo === "compra" || c.tipo === "corregirCompra")
+    return `${c.proveedor || "Sin proveedor"} · ${c.lineas.map((l) => `${l.cantidad} × ${l.codigo} a ${clp(l.costo)}`).join(", ")} · ${clp(c.lineas.reduce((n, l) => n + l.cantidad * l.costo, 0))}`;
+  if (c.tipo === "costo")
+    return `${c.costo.codigo} · costo por unidad ${clp(c.costo.unitario)} · ${c.motivo}`;
   if (c.tipo === "venta")
     return `${c.cliente.nombre} · ${c.lineas.map((l) => `${l.cantidad} × ${l.codigo}`).join(", ")} · total ${clp(c.lineas.reduce((n, l) => n + l.cantidad * l.precio, 0))} · pagó ${clp(c.abonoInicial)}`;
   if (c.tipo === "abono") return `Abono de ${clp(c.monto)} · cuenta ${c.deudaId.slice(-6)}`;
@@ -28,14 +32,16 @@ export function descripcionRegistro(clave: string, datos: unknown): string {
   const d = datos as Record<string, unknown>;
   if (!d || typeof d !== "object") return String(datos ?? "Sin datos");
   const tipo = clave.split(":")[0];
+  if (tipo === "compra") {
+    const ls = (Array.isArray(d["lineas"]) ? d["lineas"] : []) as LineaCompra[];
+    return `${d["proveedor"] || "Sin proveedor"} · ${String(d["fecha"])} · ${ls.map((l) => `${l.cantidad} × ${l.codigo} a ${clp(l.costo)}`).join(", ")} · ${clp(Number(d["total"]))}${d["anulada"] ? " · anulada" : ""}`;
+  }
+  if (tipo === "costo") return `${d["codigo"]} · costo por unidad ${clp(Number(d["unitario"]))}`;
   if (tipo === "producto")
     return `${d["nombre"] || d["codigo"]} · ${d["stock"]} unidades${d["precio"] ? ` · precio ${clp(Number(d["precio"]))}` : ""}`;
   if (tipo === "venta") {
-    const ls = (Array.isArray(d["lineas"]) ? d["lineas"] : []) as {
-      cantidad: number;
-      codigo: string;
-    }[];
-    return `${d["cliente"]} · ${ls.map((l) => `${l.cantidad} × ${l.codigo}`).join(", ")} · ${clp(Number(d["total"]))}${d["anulada"] ? " · anulada" : ""}`;
+    const ls = (Array.isArray(d["lineas"]) ? d["lineas"] : []) as LineaVenta[];
+    return `${d["cliente"]} · ${ls.map((l) => `${l.cantidad} × ${l.codigo} a ${clp(l.precio)} · ${l.costo === null || l.costo === undefined ? "sin costo registrado" : `costo ${clp(l.costo)}`}`).join(", ")} · ${clp(Number(d["total"]))}${d["anulada"] ? " · anulada" : ""}`;
   }
   if (tipo === "deuda") {
     const pagos = (Array.isArray(d["abonos"]) ? d["abonos"] : []) as {

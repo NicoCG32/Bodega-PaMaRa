@@ -11,7 +11,7 @@ import {
 } from "@/lib/store";
 import type { Venta } from "@/lib/registro";
 import { intentar, campoRegistro } from "@/lib/registro-ui";
-import { capturarVersiones } from "@/lib/cloudSync";
+import { capturarVersiones, useSincronizacion } from "@/lib/cloudSync";
 
 export type BorradorVenta = {
   cliente?: string | undefined;
@@ -36,7 +36,8 @@ export function VentaForm({
   borrador?: BorradorVenta;
   venta?: Venta;
 }) {
-  const { productos, precios, clientes = [], deudas } = useStore();
+  const { productos, precios, clientes = [], deudas, costos = [] } = useStore();
+  const { gestionDisponible } = useSincronizacion();
   const inicial = productoInicial ?? borrador?.codigo ?? encargo?.codigo ?? "";
   const nombreInicial = borrador?.cliente ?? encargo?.cliente ?? "";
   const coincidencias = clientes.filter(
@@ -54,9 +55,11 @@ export function VentaForm({
         codigo: l.codigo,
         cantidad: String(l.cantidad),
         precio: String(l.precio),
+        costo: l.costo === null || l.costo === undefined ? "" : String(l.costo),
       })) ?? [
         {
           codigo: inicial,
+          costo: String(costos.find((c) => c.codigo === inicial)?.unitario ?? ""),
           cantidad: String(borrador?.cantidad ?? 1),
           precio: String(
             borrador?.total
@@ -89,7 +92,7 @@ export function VentaForm({
   const [guardado, setGuardado] = useState(false);
   const ocupado = useRef(false);
   const total = lineas.reduce((n, l) => n + Number(l.cantidad) * Number(l.precio), 0);
-  function cambiar(i: number, key: "codigo" | "cantidad" | "precio", value: string) {
+  function cambiar(i: number, key: "codigo" | "cantidad" | "precio" | "costo", value: string) {
     setLineas((ls) =>
       ls.map((l, n) => {
         if (n !== i) return l;
@@ -97,7 +100,12 @@ export function VentaForm({
         return {
           ...l,
           [key]: value,
-          ...(p ? { precio: String(precioVenta(p, precios).precio) } : {}),
+          ...(p
+            ? {
+                precio: String(precioVenta(p, precios).precio),
+                costo: String(costos.find((c) => c.codigo === p.codigo)?.unitario ?? ""),
+              }
+            : {}),
         };
       }),
     );
@@ -120,6 +128,9 @@ export function VentaForm({
                 l.codigo,
               cantidad: Number(l.cantidad),
               precio: Number(l.precio),
+              ...(gestionDisponible
+                ? { costo: l.costo.trim() === "" ? null : Number(l.costo) }
+                : {}),
             }));
             const plan = cuotas.map((c) => ({ ...c, monto: Number(c.monto), pagada: false }));
             if (venta)
@@ -250,6 +261,27 @@ export function VentaForm({
                 />
               </label>
             </div>
+            {gestionDisponible && (
+              <>
+                <label className="mt-3 block text-sm">
+                  Costo por unidad (opcional)
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    aria-label={`Costo por unidad ${i + 1}`}
+                    className={campoRegistro}
+                    value={l.costo}
+                    onChange={(e) => cambiar(i, "costo", e.target.value)}
+                    placeholder="Desconocido"
+                  />
+                </label>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Revisa el costo de estas unidades. Se conservará con la venta; vacío significa
+                  desconocido.
+                </p>
+              </>
+            )}
             {lineas.length > 1 && (
               <button
                 type="button"
@@ -265,7 +297,9 @@ export function VentaForm({
           <button
             type="button"
             className={boton}
-            onClick={() => setLineas((ls) => [...ls, { codigo: "", cantidad: "1", precio: "0" }])}
+            onClick={() =>
+              setLineas((ls) => [...ls, { codigo: "", cantidad: "1", precio: "0", costo: "" }])
+            }
           >
             Agregar otro producto
           </button>

@@ -47,6 +47,7 @@ beforeAll(async () => {
     GRANT USAGE ON SCHEMA auth TO authenticated;
   `);
   await db.exec(await readFile(resolve("drizzle/migrations/0009_registro_versionado.sql"), "utf8"));
+  await db.exec(await readFile(resolve("drizzle/migrations/0011_compras_y_costos.sql"), "utf8"));
 }, 30000);
 afterAll(async () => db?.close());
 describe.sequential("Registro transaccional SQL", () => {
@@ -130,16 +131,56 @@ describe.sequential("Registro transaccional SQL", () => {
     ).rejects.toThrow();
     await db.exec("RESET ROLE;");
   });
+  it("guarda compras y costos fuera de las proyecciones públicas", async () => {
+    const r = await guardar("10000000-0000-0000-0000-000000000004", [
+      cambio("compra:nueva", 0, {
+        id: "nueva",
+        total: 6000,
+        fecha: "2026-12-03",
+        lineas: [{ codigo: "H-01", cantidad: 1, costo: 6000 }],
+      }),
+      cambio("costo:H-01", 0, { codigo: "H-01", unitario: 6000, fecha: "2026-12-03T15:00:00Z" }),
+    ]);
+    expect(r.ok).toBe(true);
+    expect(
+      (
+        await db.query(
+          "select * from public.bodega_registros where clave like 'costo:%' or clave like 'compra:%'",
+        )
+      ).rows,
+    ).toHaveLength(2);
+    expect(
+      (
+        await db.query<{ data: Record<string, unknown> }>(
+          "select data from public.productos where codigo='H-01'",
+        )
+      ).rows[0]!.data,
+    ).not.toHaveProperty("costo");
+  });
   it("protege registros privados, historial y RPC privilegiado", async () => {
     await db.exec(`SET request.jwt.claim.sub='${otra}'; SET ROLE authenticated;`);
     expect(
       (await db.query("select * from public.bodega_registros where clave like 'deuda:%'")).rows,
     ).toHaveLength(0);
     expect(
+      (
+        await db.query(
+          "select * from public.bodega_registros where clave like 'costo:%' or clave like 'compra:%'",
+        )
+      ).rows,
+    ).toHaveLength(0);
+    expect(
       (await db.query("select * from public.bodega_registros where ambito='tienda'")).rows.length,
     ).toBeGreaterThan(0);
     await expect(db.exec("delete from public.bodega_versiones")).rejects.toThrow();
     await expect(db.exec("select public.pamara_preparar_registro()")).rejects.toThrow();
+    expect(
+      (
+        await db.query<{ permitido: boolean }>(
+          "select has_function_privilege('authenticated','public.pamara_guardar_operacion(uuid,jsonb,jsonb,text,text)','EXECUTE') permitido",
+        )
+      ).rows[0]!.permitido,
+    ).toBe(false);
     await db.exec("RESET ROLE; SET ROLE anon;");
     await expect(db.exec("select * from public.bodega_registros")).rejects.toThrow();
     await db.exec("RESET ROLE;");

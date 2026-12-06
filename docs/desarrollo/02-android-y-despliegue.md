@@ -77,6 +77,8 @@ La automatización asigna `versionCode` como `1000 + GITHUB_RUN_NUMBER`. Las rel
 
 ## Asociación y actualizaciones
 
+Para habilitar compras y costos, aplicar primero `0011_compras_y_costos.sql` mediante el flujo de migraciones de Drizzle del backend y después publicar el código en ambos alojamientos. La migración amplía los tipos de registro admitidos por la transacción existente, sin cambiar permisos ni proyectar costos al catálogo. `leerBodega` anuncia `gestion: 1`; el cliente conserva esa capacidad en su caché y mantiene deshabilitados los controles de costos ante un backend anterior, para evitar que descarte campos que todavía no reconoce. Al desplegar, comprobar lectura privada, compras y costos en un entorno aislado y actualizar las pestañas antiguas.
+
 `public/.well-known/assetlinks.json` declara la asociación del dominio con el certificado Android. Debe servirse por HTTPS y coincidir con el paquete/firma; también es necesaria la comprobación de Android en el dispositivo. Si la asociación falla, puede aparecer una barra de navegador.
 
 La actualización exige mismo identificador de paquete, firma compatible y un código de versión mayor. Guardar el keystore de firma y contraseñas fuera del repositorio. **No desinstalar** para simular una actualización: desinstalar o borrar datos del navegador puede afectar el estado local.

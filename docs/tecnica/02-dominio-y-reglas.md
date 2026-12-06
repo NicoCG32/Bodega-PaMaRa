@@ -57,6 +57,22 @@ Cada confirmación conserva fecha de servidor, cuenta autora, motivo y versiones
 
 Los valores iniciales siguen siendo $15.000 CLP, recargo de $2.000 y descuento de $3.000. Los importes nuevos se registran en pesos enteros. `hoy()` utiliza el día de Chile y `uid()` genera UUID con `crypto.randomUUID()`.
 
+## Costos y compras
+
+`compra:<id>` conserva líneas con cantidad y costo unitario, proveedor, fecha de compra y fecha de registro. `costo:<codigo>` es una referencia privada de la cuenta, propuesta por una compra seleccionada o por un ajuste manual. No forma parte de `productos.data` ni de la proyección pública.
+
+Las líneas de venta conservan `precio` y `costo`; un costo ausente o `null` es desconocido, mientras que cero es un costo conocido. La referencia sirve para completar el formulario y se confirma con la venta. Las ventas anteriores no se revalúan con referencias nuevas. Clientes anteriores que corrigen una venta sin enviar costos conservan los costos ya guardados; una recuperación usa los de la versión elegida.
+
+Las compras se registran como operaciones idempotentes y versionadas. Pueden incorporar existencias o documentar una compra cuya llegada ya se anotó. La corrección aplica diferencias y la anulación conserva el registro. Una referencia que pertenece a una compra corregida se actualiza; si otra referencia posterior la sustituyó, se conserva esta última. Anular una compra retira su propia referencia, sin elegir automáticamente otra.
+
+El margen mostrado es la diferencia entre el precio y el costo confirmados en las líneas con costo conocido. No es una valoración de existencias por FIFO o promedio ni una utilidad neta. Los costos de lotes distintos pueden revisarse al anotar cada venta. Los importes de compras no representan un libro de pagos o cuentas por pagar a proveedores.
+
+## Resumen del negocio por período
+
+`gestion.ts` calcula el resumen a partir del estado privado ya cargado, sin consultas por tarjeta. Las ventas usan su fecha en Chile; los abonos, su fecha comercial y su estado vigente. El saldo al cierre descuenta pagos hasta ese día; un pago posterior no reduce el saldo del período anterior. Los informes se recalculan con los registros corregidos vigentes, sin simular un cierre contable inmutable.
+
+El desglose por producto usa los nombres, precios y costos guardados en la venta. La descarga CSV incluye identificadores para contrastar los importes con el historial; los textos que podrían interpretarse como fórmulas se neutralizan. Los cambios pendientes se identifican como provisionales y la descarga se bloquea durante conflictos o ante cuentas que requieren revisión.
+
 ## Resumen de cuenta
 
 El resumen agrupa las compras de un cliente por su identificador, conserva sus precios acordados y muestra pagos vigentes, saldo y próximos compromisos. Se revisa antes de abrir WhatsApp o imprimir. Los cambios pendientes se señalan como provisionales; los conflictos y las diferencias de importes anteriores deben resolverse antes de compartir.

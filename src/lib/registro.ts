@@ -3,7 +3,27 @@ import { PERFUMES } from "./perfumes";
 import type { State, Producto, Deuda, Encargo, Precios } from "./store";
 
 export type Cliente = { id: string; nombre: string; telefono?: string | undefined };
-export type LineaVenta = { codigo: string; nombre: string; cantidad: number; precio: number };
+export type LineaVenta = {
+  codigo: string;
+  nombre: string;
+  cantidad: number;
+  precio: number;
+  costo?: number | null | undefined;
+};
+export type CostoProducto = { codigo: string; unitario: number; fecha: string; compraId?: string };
+export type LineaCompra = { codigo: string; nombre: string; cantidad: number; costo: number };
+export type Compra = {
+  id: string;
+  lineas: LineaCompra[];
+  total: number;
+  fecha: string;
+  registrada: string;
+  proveedor: string;
+  nota: string;
+  sumarStock: boolean;
+  referenciaCostos: boolean;
+  anulada?: boolean;
+};
 export type Venta = {
   id: string;
   clienteId: string;
@@ -53,6 +73,7 @@ const linea = z.object({
   nombre: z.string().max(200),
   cantidad: z.number().int().min(1).max(10000),
   precio: dinero,
+  costo: dinero.nullable().optional(),
 });
 const lineas = z
   .array(linea)
@@ -64,6 +85,22 @@ const lineas = z
   );
 const cuota = z.object({ id, monto: dinero.refine((n) => n > 0), fecha, pagada: z.boolean() });
 const preciosSchema = z.object({ base: dinero, recargoEncargo: dinero, descuentoRemate: dinero });
+const lineasCompra = z
+  .array(
+    z.object({
+      codigo,
+      nombre: z.string().max(200),
+      cantidad: z.number().int().min(1).max(10000),
+      costo: dinero,
+    }),
+  )
+  .min(1)
+  .max(30)
+  .refine(
+    (xs) => new Set(xs.map((x) => x.codigo)).size === xs.length,
+    "Agrupa las unidades del mismo producto.",
+  );
+const costoSchema = z.object({ codigo, unitario: dinero });
 const producto = z.object({
   codigo,
   nombre: z.string().max(200),
@@ -93,6 +130,26 @@ const encargo = z.object({
   ventaId: id.optional(),
 });
 export const comandoSchema = z.discriminatedUnion("tipo", [
+  z.object({
+    tipo: z.literal("compra"),
+    lineas: lineasCompra,
+    fecha,
+    proveedor: z.string().trim().max(160),
+    nota: z.string().trim().max(500),
+    sumarStock: z.boolean(),
+    referenciaCostos: z.boolean(),
+  }),
+  z.object({
+    tipo: z.literal("corregirCompra"),
+    compraId: id,
+    lineas: lineasCompra,
+    fecha,
+    proveedor: z.string().trim().max(160),
+    nota: z.string().trim().max(500),
+    motivo,
+  }),
+  z.object({ tipo: z.literal("anularCompra"), compraId: id, motivo }),
+  z.object({ tipo: z.literal("costo"), costo: costoSchema, motivo }),
   z.object({
     tipo: z.literal("venta"),
     cliente,
@@ -206,6 +263,8 @@ export function estadoDesdeRegistros(registros: Registro[]): State {
     clientes: [],
     ventas: [],
     movimientos: [],
+    compras: [],
+    costos: [],
     productosEliminados: [],
   };
   for (const r of registros) {
@@ -221,6 +280,8 @@ export function estadoDesdeRegistros(registros: Registro[]): State {
     if (tipo === "cliente") s.clientes!.push(r.datos as Cliente);
     if (tipo === "venta") s.ventas!.push(r.datos as Venta);
     if (tipo === "movimiento") s.movimientos!.push(r.datos as MovimientoStock);
+    if (tipo === "compra") s.compras!.push(r.datos as Compra);
+    if (tipo === "costo") s.costos!.push(r.datos as CostoProducto);
     if (tipo === "telefono") s.telefonos[r.clave.slice(9)] = String(r.datos);
   }
   return s;
@@ -295,7 +356,19 @@ export function aplicarComando(
       throw new Error("Revisa el total de la venta.");
     return n;
   };
-  const cambiarVenta = (v: Venta, ls: LineaVenta[], anulada: boolean, razon: string) => {
+  const cambiarVenta = (
+    v: Venta,
+    nuevas: LineaVenta[],
+    anulada: boolean,
+    razon: string,
+    conservarCostos = true,
+  ) => {
+    const ls = nuevas.map((l) => {
+      const anterior = v.lineas.find((a) => a.codigo === l.codigo);
+      return conservarCostos && l.costo === undefined && anterior?.costo !== undefined
+        ? { ...l, costo: anterior.costo }
+        : l;
+    });
     const d = deuda(v.deudaId);
     const total = totalLineas(ls);
     if (anulada && pagado(d) > 0)
@@ -334,7 +407,102 @@ export function aplicarComando(
     }
   };
 
+  const totalCompra = (ls: LineaCompra[]) => {
+    const total = ls.reduce((n, l) => n + l.cantidad * l.costo, 0);
+    if (!Number.isSafeInteger(total) || total > 1_000_000_000)
+      throw new Error("Revisa el total de la compra.");
+    return total;
+  };
+  const validarFechaCompra = (f: string) => {
+    if (
+      f > dia ||
+      !Number.isFinite(Date.parse(f + "T12:00:00Z")) ||
+      new Date(f + "T12:00:00Z").toISOString().slice(0, 10) !== f
+    )
+      throw new Error("Revisa la fecha de la compra; no puede ser futura.");
+  };
+  const actualizarReferencia = (compra: Compra, l: LineaCompra, inicial = false) => {
+    const registro = cambios.get(`costo:${l.codigo}`) ?? mapa.get(`costo:${l.codigo}`);
+    const referencia = registro?.datos as CostoProducto | undefined;
+    if (compra.referenciaCostos && (inicial || !registro || referencia?.compraId === compra.id))
+      poner(`costo:${l.codigo}`, {
+        codigo: l.codigo,
+        unitario: l.costo,
+        fecha: operacion.fecha,
+        compraId: compra.id,
+      } satisfies CostoProducto);
+  };
+  const cambiarCompra = (
+    anterior: Compra,
+    ls: LineaCompra[],
+    f: string,
+    proveedor: string,
+    nota: string,
+    anulada: boolean,
+    razon: string,
+  ) => {
+    validarFechaCompra(f);
+    const total = totalCompra(ls);
+    const siguiente = { ...anterior, lineas: ls, total, fecha: f, proveedor, nota, anulada };
+    for (const cod of new Set([...anterior.lineas, ...ls].map((l) => l.codigo))) {
+      const antes = anterior.anulada
+        ? 0
+        : (anterior.lineas.find((l) => l.codigo === cod)?.cantidad ?? 0);
+      const actual = anulada ? undefined : ls.find((l) => l.codigo === cod);
+      if (anterior.sumarStock) mover(cod, (actual?.cantidad ?? 0) - antes, razon);
+      const referencia = leer<CostoProducto>(`costo:${cod}`);
+      if (!actual && referencia?.compraId === anterior.id) poner(`costo:${cod}`, referencia, true);
+      if (actual) actualizarReferencia(siguiente, actual);
+    }
+    poner(`compra:${anterior.id}`, siguiente);
+  };
   switch (c.tipo) {
+    case "compra": {
+      validarFechaCompra(c.fecha);
+      const compra: Compra = {
+        id: operacion.id,
+        lineas: c.lineas,
+        total: totalCompra(c.lineas),
+        registrada: operacion.fecha,
+        fecha: c.fecha,
+        proveedor: c.proveedor,
+        nota: c.nota,
+        sumarStock: c.sumarStock,
+        referenciaCostos: c.referenciaCostos,
+      };
+      for (const l of c.lineas) {
+        if (c.sumarStock) mover(l.codigo, l.cantidad, "Compra de mercadería");
+        actualizarReferencia(compra, l, true);
+      }
+      poner(`compra:${compra.id}`, compra);
+      break;
+    }
+    case "corregirCompra": {
+      const actual = leer<Compra>(`compra:${c.compraId}`);
+      if (!actual || actual.anulada) throw new Error("La compra no está activa.");
+      cambiarCompra(actual, c.lineas, c.fecha, c.proveedor, c.nota, false, c.motivo);
+      break;
+    }
+    case "anularCompra": {
+      const actual = leer<Compra>(`compra:${c.compraId}`);
+      if (!actual || actual.anulada) throw new Error("La compra ya está anulada.");
+      cambiarCompra(
+        actual,
+        actual.lineas,
+        actual.fecha,
+        actual.proveedor,
+        actual.nota,
+        true,
+        c.motivo,
+      );
+      break;
+    }
+    case "costo":
+      poner(`costo:${c.costo.codigo}`, {
+        ...c.costo,
+        fecha: operacion.fecha,
+      } satisfies CostoProducto);
+      break;
     case "venta": {
       const total = totalLineas(c.lineas);
       if (c.abonoInicial > total) throw new Error("El pago no puede superar el total.");
@@ -547,7 +715,30 @@ export function aplicarComando(
       break;
     }
     case "restaurar": {
-      if (c.clave.startsWith("producto:")) {
+      if (c.clave.startsWith("compra:")) {
+        const anterior = c.datos as Compra;
+        const actual = leer<Compra>(c.clave);
+        if (
+          !actual ||
+          c.clave !== `compra:${anterior.id}` ||
+          actual.sumarStock !== anterior.sumarStock
+        )
+          throw new Error("La versión no corresponde a la compra.");
+        cambiarCompra(
+          actual,
+          lineasCompra.parse(anterior.lineas),
+          anterior.fecha,
+          anterior.proveedor,
+          anterior.nota,
+          !!anterior.anulada,
+          "Recuperación de versión de compra",
+        );
+      } else if (c.clave.startsWith("costo:")) {
+        const anterior = costoSchema.parse(c.datos);
+        if (c.clave !== `costo:${anterior.codigo}`)
+          throw new Error("La versión no corresponde al costo.");
+        poner(c.clave, { ...anterior, fecha: operacion.fecha });
+      } else if (c.clave.startsWith("producto:")) {
         const p = producto.parse(c.datos);
         if (c.clave !== `producto:${p.codigo}`)
           throw new Error("La versión no corresponde al producto.");
@@ -563,6 +754,7 @@ export function aplicarComando(
           lineas.parse(anterior.lineas),
           !!anterior.anulada,
           "Recuperación de versión de venta",
+          false,
         );
       } else if (c.clave.startsWith("deuda:")) {
         const anterior = c.datos as Deuda;
@@ -610,6 +802,10 @@ export function aplicarCambios(registros: Registro[], cambios: Registro[]): Regi
 }
 export function tituloComando(c: Comando): string {
   const nombres: Record<Comando["tipo"], string> = {
+    compra: "Registrar compra",
+    corregirCompra: "Corregir compra",
+    anularCompra: "Anular compra",
+    costo: "Actualizar costo de referencia",
     venta: "Registrar venta",
     abono: "Registrar abono",
     corregirAbono: "Corregir abono",

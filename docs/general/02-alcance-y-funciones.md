@@ -58,6 +58,22 @@ Durante la creación se muestran las imágenes cargadas y el formato que se est�
 
 Tras generar las imágenes, se puede revisar cada formato y guardarlo como JPEG. En teléfonos con uso compartido de archivos aparece también **Compartir imagen**. La composición se hace en el navegador con las referencias existentes del catálogo, sin subir imágenes ni cambiar el inventario. Los productos marcados como privados quedan fuera de la selección.
 
+## Resumen del negocio, compras y costos
+
+En **Resumen** se elige hoy, la semana desde el lunes, el mes actual, el mes anterior o un intervalo con **Elegir fechas**. Las dos fechas están incluidas y corresponden al día de Chile.
+
+- **Ventas registradas:** importe y unidades de ventas vigentes del período, con los precios guardados al vender.
+- **Dinero recibido:** pagos y abonos fechados en el período, aunque correspondan a ventas anteriores. Los abonos anulados o sustituidos por una corrección no se vuelven a contar.
+- **Saldo por cobrar al cierre:** cuentas anteriores al término elegido, descontando los pagos recibidos hasta ese día. También se distingue lo pendiente de las ventas del período.
+- **Compras registradas:** importe de mercadería comprada en el período. Este registro no indica si se pagó al proveedor.
+- **Productos vendidos y margen estimado:** unidades e importes por producto, con el costo que se guardó en cada venta. Las unidades sin costo conocido se muestran aparte y quedan fuera del margen; otros gastos e impuestos no están descontados.
+
+**Compras y costos** permite registrar proveedor, fecha, productos, cantidades y costos unitarios. **Sumar estas unidades al stock** se deja desmarcado cuando la llegada ya se había anotado. Se pueden usar esos costos como referencia para próximas ventas o registrar una referencia manual para mercadería existente. Al vender, el costo propuesto se revisa y se puede cambiar o dejar desconocido.
+
+Cambiar la referencia no altera ventas anteriores. Una corrección explícita de la venta puede completar o corregir su costo y queda en el historial. Corregir una compra ajusta las cantidades por diferencia; anularla revierte su entrada si todavía hay unidades suficientes. Recuperar una versión vuelve a validar las existencias. Una referencia retirada al anular una compra debe reemplazarse antes de usarla en ventas nuevas.
+
+El resumen permite revisar sus registros y descargar un CSV con importes, productos, ventas, cobros, saldos y compras. Los cambios locales sin confirmar se señalan como provisionales; los conflictos y las cuentas con fechas o importes por revisar deben resolverse antes de descargar. Las cuentas antiguas sin venta vinculada participan en cobros y saldo, sin atribuirles cantidades que no estaban registradas. Los períodos se recalculan con las correcciones vigentes.
+
 ## Alcance actual
 
 En **Historial y versiones** se revisan ventas, cuentas, movimientos de existencias y registros retirados. Corregir o recuperar conserva el historial. En **Cobros**, el resumen de cuenta muestra compras, abonos vigentes y saldo; se revisa antes de abrir WhatsApp, guardar texto o imprimir/PDF.

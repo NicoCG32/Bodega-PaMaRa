@@ -23,9 +23,10 @@ export type EstadoSync = {
   mensaje: string;
   cola: Pendiente[];
   disponible?: boolean;
+  gestionDisponible?: boolean;
 };
 export type Transporte = {
-  leer: () => Promise<{ registros: Registro[]; fecha: string }>;
+  leer: () => Promise<{ registros: Registro[]; fecha: string; gestion?: number }>;
   guardar: (op: Operacion) => Promise<ResultadoRegistro>;
 };
 type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
@@ -42,6 +43,7 @@ export class Sincronizador {
   readonly prefijo: string;
   private base: Registro[] = [];
   private baseSerializada = "[]";
+  private gestion = 0;
   private cacheLeida: string | null = null;
   private ultimo: string | null = null;
   private listo = false;
@@ -67,7 +69,7 @@ export class Sincronizador {
       return;
     }
     if (raw === this.cacheLeida) return;
-    const cache = JSON.parse(raw) as { registros: Registro[]; fecha: string };
+    const cache = JSON.parse(raw) as { registros: Registro[]; fecha: string; gestion?: number };
     if (
       !Array.isArray(cache.registros) ||
       cache.registros.some((r) => !r.clave || !Number.isSafeInteger(r.revision))
@@ -78,6 +80,7 @@ export class Sincronizador {
     if (serializada !== this.baseSerializada) this.base = registros;
     this.baseSerializada = serializada;
     this.cacheLeida = raw;
+    this.gestion = cache.gestion ?? 0;
     this.ultimo = cache.fecha;
     this.listo = true;
   }
@@ -124,16 +127,17 @@ export class Sincronizador {
   private guardarPendiente(p: Pendiente) {
     this.almacen.setItem(this.prefijo + "op:" + p.operacion.id, JSON.stringify(p));
   }
-  private guardarBase(nuevos: Registro[], fecha: string) {
+  private guardarBase(nuevos: Registro[], fecha: string, gestion = this.gestion) {
     this.recargarBase();
     const registros = combinar(this.base, nuevos);
     const serializada = JSON.stringify(registros);
-    if (!this.cacheLeida || serializada !== this.baseSerializada) {
-      const raw = JSON.stringify({ registros, fecha });
+    if (!this.cacheLeida || serializada !== this.baseSerializada || gestion !== this.gestion) {
+      const raw = JSON.stringify({ registros, fecha, gestion });
       // Persist before publishing: quota failures must retain the pending operation.
       this.almacen.setItem(this.prefijo + "base", raw);
       this.cacheLeida = raw;
       this.baseSerializada = serializada;
+      this.gestion = gestion;
       this.base = registros;
     }
     this.ultimo = fecha;
@@ -160,6 +164,7 @@ export class Sincronizador {
         mensaje: this.error,
         cola,
         disponible: this.listo,
+        gestionDisponible: this.gestion >= 1,
       });
     } catch {
       this.notificar(this.base, {
@@ -212,7 +217,7 @@ export class Sincronizador {
       if (!this.listo || !this.cola().some((p) => p.estado !== "descartado")) {
         const remota = await this.transporte.leer();
         if (!this.activo) return;
-        this.guardarBase(remota.registros, remota.fecha);
+        this.guardarBase(remota.registros, remota.fecha, remota.gestion ?? 0);
       }
       this.error = "";
       let huboIntentos = false;
@@ -239,7 +244,7 @@ export class Sincronizador {
       }
       if (huboIntentos) {
         const final = await this.transporte.leer();
-        if (this.activo) this.guardarBase(final.registros, final.fecha);
+        if (this.activo) this.guardarBase(final.registros, final.fecha, final.gestion ?? 0);
       }
     } catch (e) {
       this.error =
@@ -252,7 +257,7 @@ export class Sincronizador {
   async revisar(id: string, decision: "reintentar" | "descartar") {
     const remota = await this.transporte.leer();
     if (!this.activo) return;
-    this.guardarBase(remota.registros, remota.fecha);
+    this.guardarBase(remota.registros, remota.fecha, remota.gestion ?? 0);
     const p = this.cola().find((x) => x.operacion.id === id);
     if (!p) return;
     if (decision === "descartar")

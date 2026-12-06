@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { Mic, Wallet, Package, ClipboardList, Settings, ArrowUpRight } from "lucide-react";
+import {
+  Mic,
+  Wallet,
+  Package,
+  ClipboardList,
+  Settings,
+  ArrowUpRight,
+  ChartNoAxesCombined,
+} from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import logo from "@/assets/pamara-monograma.webp";
 import { useStore, saldo, proximaCuota, diasHasta, hoy, clp } from "@/lib/store";
@@ -9,6 +17,7 @@ const tabs = [
   { to: "/bodega/cobros", label: "Cobros", icon: Wallet },
   { to: "/bodega/encargos", label: "Encargos", icon: ClipboardList },
   { to: "/bodega/stock", label: "Stock", icon: Package },
+  { to: "/bodega/resumen", label: "Resumen", icon: ChartNoAxesCombined },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
