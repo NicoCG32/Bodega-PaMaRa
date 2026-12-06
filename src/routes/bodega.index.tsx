@@ -140,13 +140,29 @@ function Index() {
         </span>
         <ArrowUpRight size={22} aria-hidden="true" />
       </Link>
+      <Link to="/bodega/resumen" className="collage-entry">
+        <Wallet size={30} aria-hidden="true" />
+        <span>
+          <strong>Resumen del negocio</strong>
+          <small>Ventas, cobros, saldo y margen estimado por período.</small>
+        </span>
+        <ArrowUpRight size={22} aria-hidden="true" />
+      </Link>
+      <Link to="/bodega/compras" className="collage-entry">
+        <PackagePlus size={30} aria-hidden="true" />
+        <span>
+          <strong>Compras y costos</strong>
+          <small>Registra la mercadería y el costo para próximas ventas.</small>
+        </span>
+        <ArrowUpRight size={22} aria-hidden="true" />
+      </Link>
       <Link to="/bodega/historial" className="collage-entry">
-        <Wallet size={30} />
+        <Wallet size={30} aria-hidden="true" />
         <span>
           <strong>Historial y versiones</strong>
           <small>Revisa ventas, pagos y movimientos; recupera versiones anteriores.</small>
         </span>
-        <ArrowUpRight size={22} />
+        <ArrowUpRight size={22} aria-hidden="true" />
       </Link>
     </div>
   );

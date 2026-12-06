@@ -6,6 +6,8 @@ import { ResumenCuenta } from "@/components/ResumenCuenta";
 import { DeudaCard } from "@/components/DeudaCard";
 import { VersionesRegistro } from "@/components/VersionesRegistro";
 import { PreciosCard } from "@/components/PreciosCard";
+import { CompraForm } from "@/components/CompraForm";
+import { CostosPanel } from "@/components/CostosPanel";
 import { conectarRegistro, restoreState, useStore, type State } from "@/lib/store";
 import {
   aplicarCambios,
@@ -23,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   interpretar: vi.fn(),
   confirmados: [] as Registro[],
   revision: 1,
+  gestionDisponible: true,
 }));
 vi.mock("sonner", () => ({ toast: { error: mocks.error, success: vi.fn(), info: vi.fn() } }));
 vi.mock("@tanstack/react-start", async (importar) => ({
@@ -41,6 +44,7 @@ vi.mock("@/lib/cloudSync", () => ({
     ultimo: "2026-12-03T15:00:00Z",
     cola: [],
     disponible: true,
+    gestionDisponible: mocks.gestionDisponible,
   }),
 }));
 let registros: Registro[];
@@ -53,6 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.estado = "sincronizado";
   mocks.revision = 1;
+  mocks.gestionDisponible = true;
   contador = 0;
   registros = [
     {
@@ -78,6 +83,78 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Registro y resumen desde sus controles", () => {
+  it("registra una compra sin duplicar una llegada existente y propone el costo en una venta nueva", () => {
+    const { unmount } = render(<CompraForm onListo={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Fecha de compra"), { target: { value: "2026-12-03" } });
+    fireEvent.change(screen.getByLabelText("Producto de compra 1"), { target: { value: "H-01" } });
+    fireEvent.change(screen.getByLabelText("Unidades de compra 1"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Costo de compra 1"), { target: { value: "7000" } });
+    fireEvent.click(screen.getByLabelText("Sumar estas unidades al stock"));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar compra" }));
+    expect(despachar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: "compra",
+        sumarStock: false,
+        lineas: [expect.objectContaining({ cantidad: 2, costo: 7000 })],
+      }),
+      undefined,
+    );
+    unmount();
+    render(<VentaForm productoInicial="H-01" onListo={vi.fn()} />);
+    expect(screen.getByLabelText("Costo por unidad 1")).toHaveValue(7000);
+  });
+  it("conserva el costo de una venta al corregirla aunque cambie la referencia", () => {
+    const venta = {
+      id: "v1",
+      clienteId: "ana",
+      cliente: "Ana",
+      deudaId: "v1",
+      creada: "2026-12-03T15:00:00Z",
+      total: 17000,
+      lineas: [{ codigo: "H-01", nombre: "Perfume", cantidad: 1, precio: 17000, costo: 5000 }],
+    };
+    fijar({
+      productos: [{ codigo: "H-01", nombre: "Perfume", stock: 3 }],
+      ventas: [venta],
+      costos: [{ codigo: "H-01", unitario: 9000, fecha: "2026-12-03T16:00:00Z" }],
+    });
+    render(<VentaForm venta={venta} onListo={vi.fn()} />);
+    expect(screen.getByLabelText("Costo por unidad 1")).toHaveValue(5000);
+  });
+  it("un servidor anterior no muestra costos que no podría guardar", () => {
+    mocks.gestionDisponible = false;
+    render(<VentaForm productoInicial="H-01" onListo={vi.fn()} />);
+    expect(screen.queryByLabelText("Costo por unidad 1")).not.toBeInTheDocument();
+  });
+  it("un costo en edición conserva el importe y la revisión aunque llegue otra referencia", () => {
+    fijar({
+      productos: [{ codigo: "H-01", nombre: "Perfume", stock: 3 }],
+      costos: [{ codigo: "H-01", unitario: 6000, fecha: "2026-12-03T15:00:00Z" }],
+    });
+    render(<CostosPanel />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Producto" }), {
+      target: { value: "H-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Costo por unidad", { exact: true }), {
+      target: { value: "6500" },
+    });
+    fireEvent.change(screen.getByLabelText("Motivo", { exact: true }), {
+      target: { value: "Costo del lote inicial" },
+    });
+    mocks.revision = 2;
+    act(() =>
+      fijar({
+        productos: [{ codigo: "H-01", nombre: "Perfume", stock: 3 }],
+        costos: [{ codigo: "H-01", unitario: 9000, fecha: "2026-12-03T16:00:00Z" }],
+      }),
+    );
+    expect(screen.getByLabelText("Costo por unidad", { exact: true })).toHaveValue(6500);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar costo" }));
+    expect(despachar).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tipo: "costo", costo: { codigo: "H-01", unitario: 6500 } }),
+      { "costo:H-01": 1 },
+    );
+  });
   it("actualiza los precios sin editar cuando llega una revisión más reciente", () => {
     fijar({ precios: { base: 8000, recargoEncargo: 2000, descuentoRemate: 3000 } });
     render(<PreciosCard />);

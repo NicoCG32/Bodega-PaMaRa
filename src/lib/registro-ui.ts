@@ -4,6 +4,10 @@ import { clp } from "./store";
 import { tituloComando, type Comando } from "./registro";
 
 export function descripcionComando(c: Comando) {
+  if (c.tipo === "compra" || c.tipo === "corregirCompra")
+    return `${c.proveedor || "Sin proveedor"} · ${c.lineas.map((l) => `${l.cantidad} × ${l.codigo}`).join(", ")} · ${clp(c.lineas.reduce((n, l) => n + l.cantidad * l.costo, 0))}`;
+  if (c.tipo === "costo")
+    return `${c.costo.codigo} · costo por unidad ${clp(c.costo.unitario)} · ${c.motivo}`;
   if (c.tipo === "venta")
     return `${c.cliente.nombre} · ${c.lineas.map((l) => `${l.cantidad} × ${l.codigo}`).join(", ")} · total ${clp(c.lineas.reduce((n, l) => n + l.cantidad * l.precio, 0))} · pagó ${clp(c.abonoInicial)}`;
   if (c.tipo === "abono") return `Abono de ${clp(c.monto)} · cuenta ${c.deudaId.slice(-6)}`;
@@ -28,6 +32,9 @@ export function descripcionRegistro(clave: string, datos: unknown): string {
   const d = datos as Record<string, unknown>;
   if (!d || typeof d !== "object") return String(datos ?? "Sin datos");
   const tipo = clave.split(":")[0];
+  if (tipo === "compra")
+    return `${d["proveedor"] || "Sin proveedor"} · ${String(d["fecha"])} · ${clp(Number(d["total"]))}${d["anulada"] ? " · anulada" : ""}`;
+  if (tipo === "costo") return `${d["codigo"]} · costo por unidad ${clp(Number(d["unitario"]))}`;
   if (tipo === "producto")
     return `${d["nombre"] || d["codigo"]} · ${d["stock"]} unidades${d["precio"] ? ` · precio ${clp(Number(d["precio"]))}` : ""}`;
   if (tipo === "venta") {

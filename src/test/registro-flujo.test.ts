@@ -139,9 +139,45 @@ beforeAll(async () => {
   await conexion.db.exec(
     await readFile(resolve("drizzle/migrations/0009_registro_versionado.sql"), "utf8"),
   );
+  await conexion.db.exec(
+    await readFile(resolve("drizzle/migrations/0011_compras_y_costos.sql"), "utf8"),
+  );
 }, 30000);
 afterAll(async () => conexion.db?.close());
 describe.sequential("Pantalla lógica → servicio real → transacción PostgreSQL → estado", () => {
+  it("guarda compras y costos en la cuenta, con una sola confirmación al reintentar", async () => {
+    const d = dispositivo();
+    await d.motor.sincronizar();
+    const id = d.motor.registrar({
+      tipo: "compra",
+      lineas: [{ codigo: "M-01", nombre: "Perfume nuevo", cantidad: 3, costo: 5000 }],
+      fecha: "2026-12-03",
+      proveedor: "Proveedor",
+      nota: "",
+      sumarStock: true,
+      referenciaCostos: true,
+    });
+    const op = d.motor.cola()[0]!.operacion;
+    await d.motor.sincronizar();
+    expect(d.motor.cola()).toHaveLength(0);
+    expect(d.estado().compras![0]?.total).toBe(15000);
+    expect(d.estado().costos![0]?.unitario).toBe(5000);
+    await guardarOperacion(usuario, op);
+    expect(
+      estadoDesdeRegistros(await leerRegistros(usuario)).productos.find((p) => p.codigo === "M-01")
+        ?.stock,
+    ).toBe(3);
+    expect(
+      (await leerRegistros(otra)).some(
+        (r) => r.clave === `compra:${id}` || r.clave === "costo:M-01",
+      ),
+    ).toBe(false);
+    expect(await leerVersiones(usuario, `compra:${id}`)).toHaveLength(1);
+    const publico = await conexion.db!.query<{ data: Record<string, unknown> }>(
+      "select data from public.productos where codigo='M-01'",
+    );
+    expect(publico.rows[0]!.data).not.toHaveProperty("costo");
+  });
   it("registra la venta completa y devuelve sus efectos al dispositivo", async () => {
     const d = dispositivo();
     await d.motor.sincronizar();

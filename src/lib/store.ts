@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { PERFUMES } from "./perfumes";
-import type { Cliente, Venta, MovimientoStock, Comando } from "./registro";
+import type { Cliente, Venta, MovimientoStock, Comando, Compra, CostoProducto } from "./registro";
 
 export type Cuota = { id: string; monto: number; fecha: string; pagada: boolean; abonado?: number };
 export type Deuda = {
@@ -125,6 +125,8 @@ export function precioVenta(p: Producto, cfg: Precios = PRECIOS_INICIALES) {
 }
 
 export type State = {
+  compras?: Compra[];
+  costos?: CostoProducto[];
   clientes?: Cliente[];
   ventas?: Venta[];
   movimientos?: MovimientoStock[];
