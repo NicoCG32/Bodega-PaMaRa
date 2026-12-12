@@ -3,6 +3,19 @@ import { PERFUMES } from "./perfumes";
 import type { State, Producto, Deuda, Encargo, Precios } from "./store";
 
 export type Cliente = { id: string; nombre: string; telefono?: string | undefined };
+export type MedioPago = "efectivo" | "transferencia" | "sin_indicar";
+export type MovimientoCaja = {
+  id: string;
+  sentido: "entrada" | "salida";
+  categoria:
+    "aporte" | "otro_ingreso" | "proveedores" | "envases" | "despacho" | "otros_gastos" | "retiro";
+  medio: "efectivo" | "transferencia";
+  monto: number;
+  fecha: string;
+  concepto: string;
+  registrada: string;
+  anulado?: boolean;
+};
 export type LineaVenta = {
   codigo: string;
   nombre: string;
@@ -67,6 +80,23 @@ const dinero = z.number().int().min(0).max(1_000_000_000);
 const motivo = z.string().trim().min(3, "Escribe el motivo de la corrección.").max(500);
 const codigo = z.string().min(1).max(80);
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const medioPago = z.enum(["efectivo", "transferencia", "sin_indicar"]);
+const datosCaja = z.object({
+  sentido: z.enum(["entrada", "salida"]),
+  categoria: z.enum([
+    "aporte",
+    "otro_ingreso",
+    "proveedores",
+    "envases",
+    "despacho",
+    "otros_gastos",
+    "retiro",
+  ]),
+  medio: z.enum(["efectivo", "transferencia"]),
+  monto: dinero.refine((n) => n > 0, "El importe debe ser mayor que cero."),
+  fecha,
+  concepto: z.string().trim().min(3).max(200),
+});
 const cliente = z.object({ id, nombre, telefono: z.string().max(40).optional() });
 const linea = z.object({
   codigo,
@@ -130,6 +160,16 @@ const encargo = z.object({
   ventaId: id.optional(),
 });
 export const comandoSchema = z.discriminatedUnion("tipo", [
+  datosCaja.extend({ tipo: z.literal("caja") }),
+  datosCaja.extend({ tipo: z.literal("corregirCaja"), movimientoId: id, motivo }),
+  z.object({ tipo: z.literal("anularCaja"), movimientoId: id, motivo }),
+  z.object({
+    tipo: z.literal("clasificarCobro"),
+    deudaId: id,
+    abonoId: id,
+    medio: medioPago,
+    motivo,
+  }),
   z.object({
     tipo: z.literal("compra"),
     lineas: lineasCompra,
@@ -155,6 +195,7 @@ export const comandoSchema = z.discriminatedUnion("tipo", [
     cliente,
     lineas,
     abonoInicial: dinero,
+    medio: medioPago.optional(),
     cuotas: z.array(cuota).max(100),
     encargoId: id.optional(),
   }),
@@ -163,8 +204,16 @@ export const comandoSchema = z.discriminatedUnion("tipo", [
     deudaId: id,
     monto: dinero.refine((n) => n > 0, "El abono debe ser mayor que cero."),
     fecha: fecha.optional(),
+    medio: medioPago.optional(),
   }),
-  z.object({ tipo: z.literal("corregirAbono"), deudaId: id, abonoId: id, monto: dinero, motivo }),
+  z.object({
+    tipo: z.literal("corregirAbono"),
+    deudaId: id,
+    abonoId: id,
+    monto: dinero,
+    medio: medioPago.optional(),
+    motivo,
+  }),
   z.object({
     tipo: z.literal("corregirVenta"),
     ventaId: id,
@@ -265,6 +314,7 @@ export function estadoDesdeRegistros(registros: Registro[]): State {
     movimientos: [],
     compras: [],
     costos: [],
+    caja: [],
     productosEliminados: [],
   };
   for (const r of registros) {
@@ -282,6 +332,7 @@ export function estadoDesdeRegistros(registros: Registro[]): State {
     if (tipo === "movimiento") s.movimientos!.push(r.datos as MovimientoStock);
     if (tipo === "compra") s.compras!.push(r.datos as Compra);
     if (tipo === "costo") s.costos!.push(r.datos as CostoProducto);
+    if (tipo === "caja") s.caja!.push(r.datos as MovimientoCaja);
     if (tipo === "telefono") s.telefonos[r.clave.slice(9)] = String(r.datos);
   }
   return s;
@@ -432,6 +483,14 @@ export function aplicarComando(
         compraId: compra.id,
       } satisfies CostoProducto);
   };
+  const validarCaja = (raw: unknown) => {
+    const datos = datosCaja.parse(raw);
+    validarFechaCompra(datos.fecha);
+    const entrada = datos.categoria === "aporte" || datos.categoria === "otro_ingreso";
+    if (entrada !== (datos.sentido === "entrada"))
+      throw new Error("La categoría no corresponde a la entrada o salida.");
+    return datos;
+  };
   const cambiarCompra = (
     anterior: Compra,
     ls: LineaCompra[],
@@ -457,6 +516,35 @@ export function aplicarComando(
     poner(`compra:${anterior.id}`, siguiente);
   };
   switch (c.tipo) {
+    case "caja": {
+      const datos = validarCaja(c);
+      poner(`caja:${operacion.id}`, {
+        ...datos,
+        id: operacion.id,
+        registrada: operacion.fecha,
+      } satisfies MovimientoCaja);
+      break;
+    }
+    case "corregirCaja":
+    case "anularCaja": {
+      const actual = leer<MovimientoCaja>(`caja:${c.movimientoId}`);
+      if (!actual || actual.anulado) throw new Error("El movimiento ya no está activo.");
+      poner(
+        `caja:${actual.id}`,
+        c.tipo === "anularCaja" ? { ...actual, anulado: true } : { ...actual, ...validarCaja(c) },
+      );
+      break;
+    }
+    case "clasificarCobro": {
+      const d = deuda(c.deudaId);
+      const a = d.abonos.find((a) => a.id === c.abonoId && !a.anulado);
+      if (!a || d.anulada) throw new Error("El cobro ya no está activo.");
+      poner(claveDeuda(d.id), {
+        ...d,
+        abonos: d.abonos.map((a) => (a.id === c.abonoId ? { ...a, medio: c.medio } : a)),
+      });
+      break;
+    }
     case "compra": {
       validarFechaCompra(c.fecha);
       const compra: Compra = {
@@ -525,6 +613,7 @@ export function aplicarComando(
                 fecha: dia,
                 registrado: operacion.fecha,
                 inicial: true,
+                ...(c.medio ? { medio: c.medio } : {}),
               },
             ]
           : [],
@@ -566,6 +655,7 @@ export function aplicarComando(
               monto: c.monto,
               fecha: c.fecha ?? dia,
               registrado: operacion.fecha,
+              ...(c.medio ? { medio: c.medio } : {}),
             },
           ],
         }),
@@ -589,6 +679,7 @@ export function aplicarComando(
           registrado: operacion.fecha,
           corrigeA: a.id!,
           motivo: c.motivo,
+          medio: c.medio ?? a.medio ?? "sin_indicar",
           ...(a.inicial ? { inicial: true } : {}),
         });
       poner(claveDeuda(d.id), recalcularCuotas({ ...d, abonos }));
@@ -715,7 +806,13 @@ export function aplicarComando(
       break;
     }
     case "restaurar": {
-      if (c.clave.startsWith("compra:")) {
+      if (c.clave.startsWith("caja:")) {
+        const anterior = c.datos as MovimientoCaja;
+        const actual = leer<MovimientoCaja>(c.clave);
+        if (!actual || c.clave !== `caja:${anterior.id}`)
+          throw new Error("La versión no corresponde al movimiento.");
+        poner(c.clave, { ...actual, ...validarCaja(anterior), anulado: !!anterior.anulado });
+      } else if (c.clave.startsWith("compra:")) {
         const anterior = c.datos as Compra;
         const actual = leer<Compra>(c.clave);
         if (
@@ -802,6 +899,10 @@ export function aplicarCambios(registros: Registro[], cambios: Registro[]): Regi
 }
 export function tituloComando(c: Comando): string {
   const nombres: Record<Comando["tipo"], string> = {
+    caja: "Registrar movimiento de caja",
+    corregirCaja: "Corregir movimiento de caja",
+    anularCaja: "Anular movimiento de caja",
+    clasificarCobro: "Clasificar medio de cobro",
     compra: "Registrar compra",
     corregirCompra: "Corregir compra",
     anularCompra: "Anular compra",

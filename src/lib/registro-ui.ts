@@ -36,6 +36,8 @@ export function descripcionRegistro(clave: string, datos: unknown): string {
     const ls = (Array.isArray(d["lineas"]) ? d["lineas"] : []) as LineaCompra[];
     return `${d["proveedor"] || "Sin proveedor"} · ${String(d["fecha"])} · ${ls.map((l) => `${l.cantidad} × ${l.codigo} a ${clp(l.costo)}`).join(", ")} · ${clp(Number(d["total"]))}${d["anulada"] ? " · anulada" : ""}`;
   }
+  if (tipo === "caja")
+    return `${d["fecha"]} · ${d["sentido"]} · ${d["concepto"]} · ${clp(Number(d["monto"]))} · ${d["medio"]}${d["anulado"] ? " · anulado" : ""}`;
   if (tipo === "costo") return `${d["codigo"]} · costo por unidad ${clp(Number(d["unitario"]))}`;
   if (tipo === "producto")
     return `${d["nombre"] || d["codigo"]} · ${d["stock"]} unidades${d["precio"] ? ` · precio ${clp(Number(d["precio"]))}` : ""}`;

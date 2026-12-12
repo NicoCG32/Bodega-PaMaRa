@@ -12,10 +12,13 @@ import {
 } from "@/lib/store";
 import { intentar, campoRegistro } from "@/lib/registro-ui";
 import { VentaForm } from "./VentaForm";
+import { MedioPagoCampo } from "./MedioPagoCampo";
+import type { MedioPago } from "@/lib/registro";
+import { MEDIOS } from "@/lib/gestion-diaria";
 import { VersionesRegistro } from "./VersionesRegistro";
 import { ResumenCuenta } from "./ResumenCuenta";
 import { cuentaCliente, clientesConCuenta } from "@/lib/resumenCuenta";
-import { capturarVersiones } from "@/lib/cloudSync";
+import { capturarVersiones, useSincronizacion } from "@/lib/cloudSync";
 
 export function cuandoTexto(fecha: string) {
   const d = diasHasta(fecha);
@@ -45,6 +48,9 @@ export function DeudaCard({ d }: { d: Deuda }) {
   const corrigiendo = useRef(false);
   const [versionCorreccion, setVersionCorreccion] = useState<Record<string, number>>({});
   const [abono, setAbono] = useState("");
+  const [medio, setMedio] = useState<MedioPago>("sin_indicar");
+  const [medioCorreccion, setMedioCorreccion] = useState<MedioPago>("sin_indicar");
+  const { cajaDisponible } = useSincronizacion();
   const [pagar, setPagar] = useState(false);
   const [detalle, setDetalle] = useState(false);
   const [editarVenta, setEditarVenta] = useState(false);
@@ -56,7 +62,10 @@ export function DeudaCard({ d }: { d: Deuda }) {
   const cuando = proxima ? cuandoTexto(proxima.fecha) : null;
   const venta = s.ventas?.find((v) => v.id === d.ventaId);
   return (
-    <article className="space-y-3 rounded-3xl bg-card p-5 shadow-soft">
+    <article
+      id={`cuenta-${d.id}`}
+      className="scroll-mt-6 space-y-3 rounded-3xl bg-card p-5 shadow-soft"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="break-words text-2xl font-semibold">{cliente?.nombre ?? d.cliente}</h3>
@@ -114,7 +123,7 @@ export function DeudaCard({ d }: { d: Deuda }) {
             pagando.current = true;
             if (
               intentar(
-                () => actions.abonar(d.id, Number(abono)),
+                () => actions.abonar(d.id, Number(abono), cajaDisponible ? medio : undefined),
                 "Abono guardado en este teléfono.",
               )
             ) {
@@ -136,6 +145,7 @@ export function DeudaCard({ d }: { d: Deuda }) {
               onChange={(e) => setAbono(e.target.value)}
             />
           </label>
+          {cajaDisponible && <MedioPagoCampo value={medio} onChange={setMedio} />}
           <button className="min-h-12 rounded-xl bg-primary px-4 text-primary-foreground">
             Guardar abono
           </button>
@@ -153,6 +163,7 @@ export function DeudaCard({ d }: { d: Deuda }) {
               <p className={a.anulado ? "text-muted-foreground line-through" : "font-semibold"}>
                 {a.fecha} · {clp(a.monto)}
                 {a.inicial ? " · pago inicial" : ""}
+                {` · ${MEDIOS[a.medio ?? "sin_indicar"]}`}
               </p>
               {a.anulado ? (
                 <p className="text-sm">Anulado: {a.motivo || "Corrección registrada"}</p>
@@ -165,6 +176,7 @@ export function DeudaCard({ d }: { d: Deuda }) {
                     corrigiendo.current = false;
                     setVersionCorreccion(capturarVersiones(`deuda:${d.id}`));
                     setMonto(String(a.monto));
+                    setMedioCorreccion(a.medio ?? "sin_indicar");
                     setMotivo("");
                   }}
                 >
@@ -199,6 +211,7 @@ export function DeudaCard({ d }: { d: Deuda }) {
                               deudaId: d.id,
                               abonoId: corregir,
                               monto: Number(monto),
+                              ...(cajaDisponible ? { medio: medioCorreccion } : {}),
                               motivo,
                             },
                             versionCorreccion,
@@ -224,6 +237,9 @@ export function DeudaCard({ d }: { d: Deuda }) {
                   onChange={(e) => setMonto(e.target.value)}
                 />
               </label>
+              {corregir !== "cuenta" && cajaDisponible && (
+                <MedioPagoCampo value={medioCorreccion} onChange={setMedioCorreccion} />
+              )}
               <label className="block font-semibold">
                 Motivo
                 <textarea

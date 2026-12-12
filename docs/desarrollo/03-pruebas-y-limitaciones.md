@@ -35,6 +35,8 @@ bun run build
 
 ## Recorridos manuales
 
+Las pruebas de gestión diaria cubren caja por medio, clasificación y corrección de cobros, anulación y recuperación de gastos, costos pendientes, períodos comparables y documentos compartibles en [`gestion-diaria.test.ts`](../../src/test/gestion-diaria.test.ts) y [`gestion-diaria-pantallas.test.tsx`](../../src/test/gestion-diaria-pantallas.test.tsx). El registro SQL comprueba el ámbito privado de caja, sus revisiones e idempotencia.
+
 Usa una cuenta de prueba y datos ficticios.
 
 | Escenario                     | Qué comprobar                                                                                                          |

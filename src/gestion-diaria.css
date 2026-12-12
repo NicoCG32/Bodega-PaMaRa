@@ -1,0 +1,167 @@
+.diaria-cifras,
+.diaria-medios {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.diaria-medios > article {
+  padding: 16px;
+  border-radius: 14px;
+  background: #f8f5f1;
+  min-width: 0;
+}
+.diaria-importes {
+  display: grid;
+  gap: 9px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.diaria-importes > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.diaria-importes dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.diaria-fila {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+.diaria-fila > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diaria-fila > button,
+.diaria-fila > a {
+  flex-shrink: 0;
+}
+.diaria-pendientes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0;
+}
+.diaria-pendiente {
+  padding: 20px;
+  border: 1px solid #e9e1da;
+  border-radius: 20px;
+  background: var(--card);
+  min-width: 0;
+}
+.diaria-pendiente h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.diaria-pendiente > p {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  margin: 8px 0 14px;
+  line-height: 1.7;
+}
+.diaria-pendiente li {
+  padding: 12px 0;
+  border-top: 1px solid #eee6df;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.diaria-pendiente a {
+  display: block;
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--primary);
+  font-weight: 600;
+}
+.diaria-comparaciones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.diaria-comparaciones > div {
+  padding: 14px;
+  border-radius: 13px;
+  background: #f8f5f1;
+  min-width: 0;
+  font-size: 12px;
+}
+.diaria-comparaciones strong {
+  display: block;
+  margin: 7px 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.diaria-costos {
+  padding: 20px;
+  border: 1px solid #e9e1da;
+  border-radius: 20px;
+  background: var(--card);
+}
+.diaria-costos li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #eee6df;
+  padding: 12px 0;
+}
+.diaria-costos li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diaria-costos button {
+  min-height: 44px;
+}
+.diaria-documento {
+  padding: 22px;
+  border: 1px solid #e9e1da;
+  border-radius: 18px;
+  background: #fffefa;
+  color: #352c30;
+}
+.diaria-documento dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.diaria-documento dl > div {
+  padding: 13px;
+  background: #f6f0e9;
+  border-radius: 10px;
+}
+.diaria-documento dt {
+  font-size: 12px;
+}
+.diaria-documento dd {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .diaria-cifras,
+  .diaria-medios {
+    grid-template-columns: 1fr;
+  }
+  .diaria-fila {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .diaria-pendientes {
+    grid-template-columns: 1fr;
+  }
+  .diaria-comparaciones {
+    grid-template-columns: 1fr 1fr;
+  }
+  .diaria-costos li {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

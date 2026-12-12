@@ -48,6 +48,7 @@ beforeAll(async () => {
   `);
   await db.exec(await readFile(resolve("drizzle/migrations/0009_registro_versionado.sql"), "utf8"));
   await db.exec(await readFile(resolve("drizzle/migrations/0011_compras_y_costos.sql"), "utf8"));
+  await db.exec(await readFile(resolve("drizzle/migrations/0013_caja_versionada.sql"), "utf8"));
 }, 30000);
 afterAll(async () => db?.close());
 describe.sequential("Registro transaccional SQL", () => {
@@ -145,7 +146,7 @@ describe.sequential("Registro transaccional SQL", () => {
     expect(
       (
         await db.query(
-          "select * from public.bodega_registros where clave like 'costo:%' or clave like 'compra:%'",
+          "select * from public.bodega_registros where clave like 'costo:%' or clave like 'compra:%' or clave like 'caja:%'",
         )
       ).rows,
     ).toHaveLength(2);
@@ -156,6 +157,28 @@ describe.sequential("Registro transaccional SQL", () => {
         )
       ).rows[0]!.data,
     ).not.toHaveProperty("costo");
+  });
+  it("registra caja privada con idempotencia y rechaza una revisión antigua", async () => {
+    const id = "10000000-0000-0000-0000-000000000091";
+    const c = cambio("caja:salida", 0, {
+      id: "salida",
+      monto: 2000,
+      sentido: "salida",
+      medio: "efectivo",
+    });
+    expect((await guardar(id, [c])).ok).toBe(true);
+    expect((await guardar(id, [c])).ok).toBe(true);
+    expect(
+      (await db.query("select * from public.bodega_versiones where clave='caja:salida'")).rows,
+    ).toHaveLength(1);
+    expect((await guardar("10000000-0000-0000-0000-000000000092", [c])).ok).toBe(false);
+    expect(
+      (
+        await db.query<{ ambito: string }>(
+          "select ambito from public.bodega_registros where clave='caja:salida'",
+        )
+      ).rows[0]?.ambito,
+    ).toBe(usuario);
   });
   it("protege registros privados, historial y RPC privilegiado", async () => {
     await db.exec(`SET request.jwt.claim.sub='${otra}'; SET ROLE authenticated;`);

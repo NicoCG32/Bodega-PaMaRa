@@ -13,7 +13,7 @@ import "@/collage.css";
 import { VoiceCapture } from "@/components/VoiceCapture";
 import { BodegaCapture } from "@/components/BodegaCapture";
 import { VentaForm } from "@/components/VentaForm";
-import { clp, diasHasta, proximaCuota, saldo, useStore } from "@/lib/store";
+import { HoyPanel } from "@/components/HoyPanel";
 
 export const Route = createFileRoute("/bodega/")({
   head: () => ({
@@ -56,13 +56,7 @@ const ACCIONES = [
 ] as const;
 
 function Index() {
-  const { deudas } = useStore();
   const [paso, setPaso] = useState<Paso>(null);
-  const pend = deudas.filter((d) => saldo(d) > 0);
-  const hoyToca = pend.filter((d) => {
-    const c = proximaCuota(d);
-    return c && diasHasta(c.fecha) <= 0;
-  });
 
   if (paso) {
     const a = ACCIONES.find((x) => x.id === paso)!;
@@ -108,6 +102,7 @@ function Index() {
         <h1>Hola, ¿qué pasó hoy?</h1>
         <p>Tu negocio en orden, un movimiento a la vez.</p>
       </div>
+      <h2 className="mb-4 text-2xl font-semibold">Anotar un movimiento</h2>
       <div className="bodega-actions">
         {ACCIONES.map(({ id, icon: Icon, titulo, ayuda }) => (
           <button key={id} onClick={() => setPaso(id)} className="bodega-action">
@@ -122,16 +117,7 @@ function Index() {
           </button>
         ))}
       </div>
-      <Link to="/bodega/cobros" className="bodega-balance">
-        <span className="balance-label">
-          <Wallet />
-          <span>
-            <span className="eyebrow block mb-2">Tus cuentas, a mano</span>
-            {hoyToca.length > 0 ? "Cobrar hoy: " + hoyToca.length : "Ver cobros pendientes"}
-          </span>
-        </span>
-        <strong>{clp(pend.reduce((s, d) => s + saldo(d), 0))}</strong>
-      </Link>
+      <HoyPanel />
       <Link to="/bodega/promociones" className="collage-entry">
         <ImagePlus size={30} aria-hidden="true" />
         <span>

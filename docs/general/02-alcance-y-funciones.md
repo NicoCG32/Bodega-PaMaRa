@@ -48,6 +48,16 @@ flowchart LR
 
 La bolsa calcula el total de los productos. La comuna se incluye en el mensaje y el costo de despacho se acuerda por WhatsApp. Las etiquetas de disponibilidad orientan la consulta; la tienda confirma el plazo de entrega.
 
+## Hoy y caja del negocio
+
+El inicio **Hoy** conserva los accesos para anotar ventas, fiados y mercadería. Debajo reúne compromisos de pago vencidos o para hoy, encargos llegados que esperan entrega y productos sin existencias con demanda reciente. Las cuentas sin fecha comprometida se muestran aparte. Las sugerencias de reposición excluyen encargos anulados.
+
+**Abrir caja** permite consultar entradas, salidas y movimiento neto por fechas. Los cobros de clientes se incluyen automáticamente, una sola vez, con su medio: efectivo, transferencia o por confirmar. Al registrar una venta o abono se puede indicar el medio; los pagos anteriores no se clasifican por suposición. **Clasificar medio** conserva importe y fecha del cobro y registra el motivo en el historial de su cuenta.
+
+Las entradas adicionales pueden ser aportes u otros ingresos. Las salidas incluyen pagos a proveedores, envases, despacho, otros gastos y retiros. Una compra de mercadería y su pago son registros separados: anotar la compra no resta dinero de caja. El movimiento neto es entradas menos salidas del período; para obtener un saldo disponible hace falta conocer también el saldo inicial.
+
+Cada movimiento se puede corregir o anular con un motivo, y sus versiones anteriores se pueden recuperar. Caja es privada de la cuenta, al igual que los cobros y los costos. No modifica las existencias ni ejecuta pagos bancarios.
+
 ## Collages y presentaciones
 
 La Boutique muestra cuatro presentaciones de frasco y estuche, y cada ficha de perfume incluye la correspondiente. Las imágenes de inspiración del catálogo se mantienen separadas de estas fotografías.
@@ -65,6 +75,12 @@ En **Resumen** se elige hoy, la semana desde el lunes, el mes actual, el mes ant
 El panel muestra la evolución de ventas y dinero recibido, con fechas que se pueden explorar tocando el gráfico o usando su deslizador. En períodos largos se agrupan días y se indica el intervalo de cada tramo. Los cinco productos más vendidos se pueden ordenar por unidades o por importe.
 
 **Cobro de estas ventas** compara lo cobrado y lo pendiente únicamente de las ventas del período, con pagos hasta el cierre. Los pagos por ventas anteriores forman parte de **Dinero recibido**, sin mezclarse con ese gráfico. **Lo que dejan tus ventas** compara los ingresos y costos conocidos, e indica cuántas unidades tienen costo registrado.
+
+**Frente al período anterior** compara ventas, dinero recibido, unidades y compras con los días inmediatamente anteriores, usando la misma duración. Si la base es cero no se inventa un porcentaje. Los registros disponibles pueden ser incompletos: un período vacío no confirma ausencia de actividad.
+
+**Completar costos de ventas** abre las ventas con unidades sin costo conocido. La corrección conserva nombres, precios y cantidades vigentes si no se modifican, y deja historial. Un costo cero explícito es conocido.
+
+**Preparar resumen semanal** selecciona la semana actual hasta hoy y abre una vista previa con ventas, cobros, saldo, compras, movimiento de caja y margen estimado. Se puede imprimir o guardar como PDF, descargar o copiar el texto y compartir mediante las opciones del dispositivo. Si se cambian las fechas, el informe usa el nuevo intervalo. No incluye contactos ni nombres de clientes. Los cambios sin confirmar se señalan como provisionales; conflictos y datos por revisar bloquean su salida. Compartir requiere elegir el destinatario en el dispositivo.
 
 - **Ventas registradas:** importe y unidades de ventas vigentes del período, con los precios guardados al vender.
 - **Dinero recibido:** pagos y abonos fechados en el período, aunque correspondan a ventas anteriores. Los abonos anulados o sustituidos por una corrección no se vuelven a contar.
