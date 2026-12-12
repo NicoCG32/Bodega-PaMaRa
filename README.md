@@ -32,7 +32,7 @@ Por eso separé dos experiencias: **Bodega**, donde la administradora registra y
 
 ## Dos experiencias, un mismo inventario
 
-En Bodega, **Resumen** reúne ventas, cobros, saldo pendiente, compras y productos vendidos por período. **Compras y costos** registra la mercadería y permite estimar márgenes con el precio y el costo guardados en cada venta; los costos desconocidos se muestran aparte.
+En Bodega, **Resumen** muestra un panel visual por período: evolución de ventas y cobros, productos más vendidos, estado de cobro y margen estimado. El detalle y la descarga CSV están en **Ver registros y descargar CSV**. **Compras y costos** registra la mercadería y permite estimar márgenes con el precio y el costo guardados en cada venta; los costos desconocidos se muestran aparte.
 
 | **Bodega · administración**                                     | **Boutique · consulta pública**                      |
 | --------------------------------------------------------------- | ---------------------------------------------------- |

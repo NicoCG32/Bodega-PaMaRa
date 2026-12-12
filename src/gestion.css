@@ -1,0 +1,535 @@
+.gestion-resumen {
+  --gestion-ventas: #7a1f2e;
+  --gestion-cobros: #237a67;
+  --gestion-pendiente: #c49a50;
+  --gestion-sin-datos: #a8a09b;
+  --gestion-costo: #b29479;
+}
+.gestion-cifras {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.gestion-cifra {
+  padding: 21px;
+  border: 1px solid #e9e1da;
+  border-radius: 20px;
+  background: var(--card);
+  min-width: 0;
+  box-shadow: 0 3px 18px #41273504;
+}
+.gestion-cifra > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.gestion-cifra h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.gestion-cifra > div > span {
+  display: grid;
+  flex-shrink: 0;
+  width: 31px;
+  height: 31px;
+  border-radius: 10px;
+  background: #7a1f2e08;
+  color: var(--gestion-ventas);
+  place-items: center;
+}
+.gestion-cifra svg {
+  width: 17px;
+  height: 17px;
+}
+.gestion-cifra-valor {
+  margin-top: 14px;
+  font-size: clamp(23px, 2.5vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.gestion-cifra-nota {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.gestion-cifra-principal {
+  background: linear-gradient(135deg, #4d2838, #752b39);
+  border-color: transparent;
+  color: #fff9f0;
+}
+.gestion-cifra-principal h3,
+.gestion-cifra-principal .gestion-cifra-nota {
+  color: #edddd6;
+}
+.gestion-cifra-principal > div > span {
+  color: #edcf9e;
+  background: #ffffff12;
+}
+.gestion-graficos {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.gestion-panel {
+  background: var(--card);
+  border: 1px solid #e9e1da;
+  border-radius: 22px;
+  padding: 23px;
+  min-width: 0;
+  box-shadow: 0 4px 20px #41273503;
+}
+.gestion-panel-cabecera {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  margin-bottom: 20px;
+}
+.gestion-panel-cabecera h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.gestion-panel-cabecera p {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.gestion-icono {
+  color: var(--gestion-ventas);
+  background: #7a1f2e08;
+  display: grid;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 12px;
+}
+.gestion-series {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.gestion-series button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.gestion-series button[aria-pressed="false"] {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.gestion-series > span {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.gestion-series i,
+.gestion-fecha-activa i,
+.gestion-leyenda-valores i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.gestion-color-ventas {
+  background: var(--gestion-ventas);
+}
+.gestion-color-cobros {
+  background: var(--gestion-cobros);
+}
+.gestion-color-pendiente {
+  background: var(--gestion-pendiente);
+}
+.gestion-color-costo {
+  background: var(--gestion-costo);
+}
+.gestion-color-sin-datos {
+  background: var(--gestion-sin-datos);
+}
+.gestion-fecha-activa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 16px;
+  margin: 12px 0 20px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: #f7f3ef;
+  font-size: 12px;
+  min-height: 42px;
+}
+.gestion-fecha-activa > strong {
+  width: 100%;
+  font-size: 12px;
+}
+.gestion-fecha-activa > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+.gestion-fecha-activa b {
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.gestion-lienzo {
+  display: flex;
+  width: 100%;
+  height: 202px;
+  gap: 9px;
+}
+.gestion-eje-y {
+  display: flex;
+  width: 39px;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  padding: 9px 0 28px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.gestion-trazo {
+  flex: 1;
+  min-width: 0;
+}
+.gestion-trazo svg {
+  display: block;
+  width: 100%;
+  height: 180px;
+  overflow: visible;
+}
+.gestion-eje-x {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 9px;
+  color: var(--muted-foreground);
+}
+.gestion-explorar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.gestion-explorar input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  accent-color: var(--gestion-ventas);
+}
+.gestion-nota {
+  margin-top: 16px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+.gestion-selector {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  padding: 3px;
+  margin-bottom: 20px;
+  border: 1px solid #eee6df;
+  background: #f8f5f1;
+  border-radius: 10px;
+}
+.gestion-selector button {
+  min-height: 44px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.gestion-selector button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--gestion-ventas);
+  box-shadow: 0 1px 5px #41273510;
+  font-weight: 700;
+}
+.gestion-ranking {
+  display: grid;
+  gap: 21px;
+  list-style: none;
+  padding: 0;
+}
+.gestion-ranking li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gestion-posicion {
+  font-size: 11px;
+  color: #aa9d94;
+  flex-shrink: 0;
+  width: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.gestion-ranking li > div {
+  flex: 1;
+  min-width: 0;
+}
+.gestion-producto-titulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.gestion-producto-titulo > span {
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gestion-producto-titulo strong {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gestion-ventas);
+}
+.gestion-producto-titulo > span > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.gestion-producto-titulo b {
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.gestion-pista {
+  height: 7px;
+  background: #f2ede8;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.gestion-pista > span {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  min-width: 0;
+}
+.gestion-cobro {
+  display: flex;
+  gap: 25px;
+  align-items: center;
+  padding: 10px 0;
+  flex-wrap: wrap;
+}
+.gestion-anillo {
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  padding: 17px;
+  flex-shrink: 0;
+}
+.gestion-anillo > span {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background: var(--card);
+}
+.gestion-anillo strong {
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+.gestion-anillo small {
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.gestion-leyenda-valores {
+  flex: 1;
+  min-width: 125px;
+  display: grid;
+  gap: 16px;
+}
+.gestion-leyenda-valores > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.gestion-leyenda-valores dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+.gestion-leyenda-valores dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.gestion-margen-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 24px;
+}
+.gestion-margen-total > span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.gestion-margen-total > strong {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  font-weight: 700;
+}
+.gestion-margen-total .gestion-negativo {
+  color: #b43c43;
+}
+.gestion-comparacion {
+  display: grid;
+  gap: 19px;
+}
+.gestion-barra > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.gestion-barra strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gestion-cobertura {
+  border-top: 1px solid #eee6df;
+  padding-top: 16px;
+  margin-top: 23px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.gestion-cobertura > div {
+  margin-top: 9px;
+  height: 4px;
+  background: #f2ede8;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.gestion-cobertura > div > span {
+  display: block;
+  height: 100%;
+  background: var(--gestion-cobros);
+}
+.gestion-vacio {
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px 12px;
+  text-align: center;
+}
+.gestion-vacio svg {
+  width: 32px;
+  height: 32px;
+  color: #baa294;
+  stroke-width: 1.2;
+}
+.gestion-vacio p {
+  max-width: 310px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted-foreground);
+}
+.gestion-abrir-detalle {
+  display: flex;
+  width: 100%;
+  min-height: 55px;
+  padding: 16px 19px;
+  border-radius: 14px;
+  border: 1px solid #e9e1da;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 600;
+}
+.gestion-abrir-detalle > span {
+  font-size: 19px;
+  color: var(--gestion-ventas);
+}
+.gestion-desglose {
+  display: grid;
+  gap: 25px;
+}
+@media (max-width: 1100px) {
+  .gestion-cifras {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gestion-graficos {
+    grid-template-columns: 1fr 1fr;
+  }
+  .gestion-evolucion {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 650px) {
+  .gestion-cifras {
+    gap: 10px;
+  }
+  .gestion-cifra {
+    padding: 15px;
+    border-radius: 16px;
+  }
+  .gestion-cifra > div > span {
+    width: 25px;
+    height: 25px;
+    border-radius: 8px;
+  }
+  .gestion-cifra svg {
+    width: 14px;
+    height: 14px;
+  }
+  .gestion-cifra-valor {
+    font-size: 25px;
+    margin-top: 11px;
+  }
+  .gestion-cifra-nota {
+    line-height: 1.5;
+  }
+  .gestion-graficos {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .gestion-panel {
+    padding: 18px;
+    border-radius: 19px;
+  }
+  .gestion-panel-cabecera h2 {
+    font-size: 16px;
+  }
+  .gestion-cobro {
+    gap: 20px;
+  }
+  .gestion-anillo {
+    width: 130px;
+    height: 130px;
+    padding: 15px;
+  }
+}

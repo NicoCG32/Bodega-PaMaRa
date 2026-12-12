@@ -1,5 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { ChartNoAxesCombined, CircleDollarSign, Package, Wallet } from "lucide-react";
+import { PanelGestion } from "./PanelGestion";
+import "@/gestion.css";
 import { clp, hoy, useStore } from "@/lib/store";
 import { useSincronizacion } from "@/lib/cloudSync";
 import {
@@ -19,6 +22,7 @@ export function ResumenNegocio() {
   const [periodo, setPeriodo] = useState(() => periodoGestion("mes", hoy()));
   const [atajo, setAtajo] = useState("mes");
   const [mostrarFechas, setMostrarFechas] = useState(false);
+  const [mostrarRegistros, setMostrarRegistros] = useState(false);
   const [limite, setLimite] = useState(10);
   const [detalle, setDetalle] = useState<"ventas" | "cobros" | "saldos" | "compras">("ventas");
   const [filas, setFilas] = useState(20);
@@ -34,7 +38,7 @@ export function ResumenNegocio() {
   const conflicto = sync.estado === "conflicto";
   const requiereRevision = !!r && (r.pagosSinFecha > 0 || r.cuentasPorRevisar > 0);
   return (
-    <div className="space-y-6">
+    <div className="gestion-resumen space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="eyebrow">Tu negocio en cifras</p>
@@ -136,7 +140,7 @@ export function ResumenNegocio() {
                 : "Resumen provisional: hay cambios locales o aún no se ha comprobado la nube."}
             </p>
           )}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="gestion-cifras">
             <Cifra
               titulo="Ventas registradas"
               valor={clp(r.vendido)}
@@ -145,7 +149,7 @@ export function ResumenNegocio() {
             <Cifra
               titulo="Dinero recibido"
               valor={clp(r.recibido)}
-              detalle="Pagos y abonos fechados en el período, también de ventas anteriores."
+              detalle="Pagos recibidos en estas fechas, incluidas ventas anteriores."
             />
             <Cifra
               titulo="Saldo por cobrar al cierre"
@@ -158,41 +162,14 @@ export function ResumenNegocio() {
               detalle={`${r.compras.length} ${r.compras.length === 1 ? "compra" : "compras"} de mercadería en el período.`}
             />
           </div>
-          <section
-            className="space-y-3 rounded-2xl border border-border bg-card p-5"
-            aria-labelledby="margen-resumen"
-          >
-            <h2 id="margen-resumen" className="text-xl font-semibold">
-              Margen estimado
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Cifra titulo="Ventas con costo conocido" valor={clp(r.ventasConCosto)} />
-              <Cifra titulo="Costo de esas ventas" valor={clp(r.costo)} />
-              <Cifra
-                titulo="Diferencia estimada"
-                valor={r.unidades === r.unidadesSinCosto ? "Sin datos de costo" : clp(r.margen)}
-                detalle={
-                  r.ventasConCosto > 0
-                    ? `${((100 * r.margen) / r.ventasConCosto).toLocaleString("es-CL", { maximumFractionDigits: 1 })} % sobre las ventas con costo`
-                    : undefined
-                }
-              />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {r.unidades - r.unidadesSinCosto} de {r.unidades} unidades vendidas tienen costo
-              guardado.{" "}
-              {r.unidadesSinCosto > 0
-                ? `${r.unidadesSinCosto} ${r.unidadesSinCosto === 1 ? "unidad queda" : "unidades quedan"} fuera de esta estimación.`
-                : ""}{" "}
-              Se compara el precio y el costo guardados en cada venta; otros gastos e impuestos no
-              están descontados.
-            </p>
-          </section>
+          <PanelGestion resumen={r} estado={s} />
           {(r.cuentasAnteriores > 0 || r.pagosSinFecha > 0 || r.cuentasPorRevisar > 0) && (
             <div className="rounded-xl bg-secondary p-3 text-sm">
               {r.cuentasAnteriores > 0 && (
                 <p>
-                  {r.cuentasAnteriores} cuentas anteriores sin venta vinculada participan en cobros
+                  {r.cuentasAnteriores === 1
+                    ? "Una cuenta anterior sin venta vinculada participa en cobros"
+                    : `${r.cuentasAnteriores} cuentas anteriores sin venta vinculada participan en cobros`}{" "}
                   y saldo. Sus ventas y unidades no están desglosadas.
                 </p>
               )}
@@ -210,138 +187,155 @@ export function ResumenNegocio() {
               )}
             </div>
           )}
-          <section className="space-y-3" aria-labelledby="vendidos-resumen">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="vendidos-resumen" className="text-xl font-semibold">
-                Productos vendidos
-              </h2>
-              <span className="text-sm text-muted-foreground">Ordenados por unidades</span>
-            </div>
-            {!r.productos.length ? (
-              <p className="rounded-2xl bg-card p-5">No hay ventas registradas en este período.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-                <table className="w-full min-w-[34rem] text-left text-sm">
-                  <caption className="sr-only">
-                    Productos vendidos con sus precios y costos históricos
-                  </caption>
-                  <thead className="bg-secondary">
-                    <tr>
-                      {["Producto", "Unidades", "Vendido", "Margen estimado"].map((t) => (
-                        <th key={t} scope="col" className="p-3">
-                          {t}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {r.productos.slice(0, limite).map((p) => (
-                      <tr key={p.codigo} className="border-t border-border">
-                        <th scope="row" className="p-3 font-normal">
-                          <strong>{p.codigo}</strong>
-                          <div>{p.nombre}</div>
-                          <div aria-hidden="true" className="mt-2 h-1 rounded bg-secondary">
-                            <div
-                              className="h-1 rounded bg-primary"
-                              style={{ width: `${(100 * p.unidades) / r.productos[0]!.unidades}%` }}
-                            />
-                          </div>
-                        </th>
-                        <td className="p-3">{p.unidades}</td>
-                        <td className="p-3">{clp(p.importe)}</td>
-                        <td className="p-3">
-                          {p.unidades === p.unidadesSinCosto
-                            ? "Sin costo"
-                            : clp(p.baseConCosto - p.costo)}
-                          {p.unidadesSinCosto > 0 && (
-                            <div className="text-xs text-muted-foreground">
-                              {p.unidadesSinCosto} sin costo
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {r.productos.length > limite && (
-              <button type="button" className={boton} onClick={() => setLimite((n) => n + 20)}>
-                Ver más productos
-              </button>
-            )}
-          </section>
-          <section className="space-y-3" aria-labelledby="detalle-resumen">
-            <h2 id="detalle-resumen" className="text-xl font-semibold">
-              Revisar los registros
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  ["ventas", "Ventas"],
-                  ["cobros", "Cobros recibidos"],
-                  ["saldos", "Pendiente al cierre"],
-                  ["compras", "Compras"],
-                ] as const
-              ).map(([v, l]) => (
+          <button
+            type="button"
+            className="gestion-abrir-detalle"
+            aria-expanded={mostrarRegistros}
+            onClick={() => setMostrarRegistros((v) => !v)}
+          >
+            {mostrarRegistros ? "Ocultar registros" : "Ver registros y descargar CSV"}
+            <span aria-hidden="true">{mostrarRegistros ? "−" : "+"}</span>
+          </button>
+          {mostrarRegistros && (
+            <div className="gestion-desglose">
+              <section className="space-y-3" aria-labelledby="vendidos-resumen">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 id="vendidos-resumen" className="text-xl font-semibold">
+                    Productos vendidos
+                  </h2>
+                  <span className="text-sm text-muted-foreground">Ordenados por unidades</span>
+                </div>
+                {!r.productos.length ? (
+                  <p className="rounded-2xl bg-card p-5">
+                    No hay ventas registradas en este período.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+                    <table className="w-full min-w-[34rem] text-left text-sm">
+                      <caption className="sr-only">
+                        Productos vendidos con sus precios y costos históricos
+                      </caption>
+                      <thead className="bg-secondary">
+                        <tr>
+                          {["Producto", "Unidades", "Vendido", "Margen estimado"].map((t) => (
+                            <th key={t} scope="col" className="p-3">
+                              {t}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {r.productos.slice(0, limite).map((p) => (
+                          <tr key={p.codigo} className="border-t border-border">
+                            <th scope="row" className="p-3 font-normal">
+                              <strong>{p.codigo}</strong>
+                              <div>{p.nombre}</div>
+                              <div aria-hidden="true" className="mt-2 h-1 rounded bg-secondary">
+                                <div
+                                  className="h-1 rounded bg-primary"
+                                  style={{
+                                    width: `${(100 * p.unidades) / r.productos[0]!.unidades}%`,
+                                  }}
+                                />
+                              </div>
+                            </th>
+                            <td className="p-3">{p.unidades}</td>
+                            <td className="p-3">{clp(p.importe)}</td>
+                            <td className="p-3">
+                              {p.unidades === p.unidadesSinCosto
+                                ? "Sin costo"
+                                : clp(p.baseConCosto - p.costo)}
+                              {p.unidadesSinCosto > 0 && (
+                                <div className="text-xs text-muted-foreground">
+                                  {p.unidadesSinCosto} sin costo
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {r.productos.length > limite && (
+                  <button type="button" className={boton} onClick={() => setLimite((n) => n + 20)}>
+                    Ver más productos
+                  </button>
+                )}
+              </section>
+              <section className="space-y-3" aria-labelledby="detalle-resumen">
+                <h2 id="detalle-resumen" className="text-xl font-semibold">
+                  Revisar los registros
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["ventas", "Ventas"],
+                      ["cobros", "Cobros recibidos"],
+                      ["saldos", "Pendiente al cierre"],
+                      ["compras", "Compras"],
+                    ] as const
+                  ).map(([v, l]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={boton}
+                      aria-pressed={detalle === v}
+                      onClick={() => {
+                        setDetalle(v);
+                        setFilas(20);
+                      }}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                <Detalle r={r} tipo={detalle} limite={filas} />
                 <button
-                  key={v}
                   type="button"
                   className={boton}
-                  aria-pressed={detalle === v}
-                  onClick={() => {
-                    setDetalle(v);
-                    setFilas(20);
-                  }}
+                  hidden={
+                    (detalle === "ventas"
+                      ? r.ventas
+                      : detalle === "cobros"
+                        ? r.cobros
+                        : detalle === "saldos"
+                          ? r.pendientes
+                          : r.compras
+                    ).length <= filas
+                  }
+                  onClick={() => setFilas((n) => n + 20)}
                 >
-                  {l}
+                  Ver más registros
                 </button>
-              ))}
+              </section>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  className="min-h-12 rounded-xl bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50"
+                  disabled={conflicto || requiereRevision}
+                  onClick={() =>
+                    descargarTexto(
+                      `pamara-resumen-${periodo.desde}-${periodo.hasta}.csv`,
+                      csvGestion(r, provisional),
+                      "text/csv;charset=utf-8",
+                    )
+                  }
+                >
+                  Descargar resumen CSV
+                </button>
+                <Link to="/bodega/historial" className={boton}>
+                  Historial y correcciones
+                </Link>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Una venta cuenta por su fecha; un cobro, por la fecha del pago. El saldo se calcula
+                descontando pagos hasta el cierre elegido. Las correcciones y anulaciones pueden
+                actualizar los resultados de períodos anteriores. Los importes de compras no indican
+                si se pagó al proveedor.
+              </p>
             </div>
-            <Detalle r={r} tipo={detalle} limite={filas} />
-            <button
-              type="button"
-              className={boton}
-              hidden={
-                (detalle === "ventas"
-                  ? r.ventas
-                  : detalle === "cobros"
-                    ? r.cobros
-                    : detalle === "saldos"
-                      ? r.pendientes
-                      : r.compras
-                ).length <= filas
-              }
-              onClick={() => setFilas((n) => n + 20)}
-            >
-              Ver más registros
-            </button>
-          </section>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className="min-h-12 rounded-xl bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50"
-              disabled={conflicto || requiereRevision}
-              onClick={() =>
-                descargarTexto(
-                  `pamara-resumen-${periodo.desde}-${periodo.hasta}.csv`,
-                  csvGestion(r, provisional),
-                  "text/csv;charset=utf-8",
-                )
-              }
-            >
-              Descargar resumen CSV
-            </button>
-            <Link to="/bodega/historial" className={boton}>
-              Historial y correcciones
-            </Link>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Una venta cuenta por su fecha; un cobro, por la fecha del pago. El saldo se calcula
-            descontando pagos hasta el cierre elegido. Las correcciones y anulaciones pueden
-            actualizar los resultados de períodos anteriores. Los importes de compras no indican si
-            se pagó al proveedor.
-          </p>
+          )}
         </>
       )}
     </div>
@@ -357,10 +351,25 @@ function Cifra({
   detalle?: string | undefined;
 }) {
   return (
-    <article className="rounded-2xl bg-card p-4 shadow-soft">
-      <h3 className="text-sm text-muted-foreground">{titulo}</h3>
-      <p className="mt-1 break-words text-2xl font-bold">{valor}</p>
-      {detalle && <p className="mt-2 text-xs text-muted-foreground">{detalle}</p>}
+    <article
+      className={`gestion-cifra ${titulo === "Ventas registradas" ? "gestion-cifra-principal" : ""}`}
+    >
+      <div>
+        <h3>{titulo}</h3>
+        <span aria-hidden="true">
+          {titulo === "Ventas registradas" ? (
+            <ChartNoAxesCombined />
+          ) : titulo === "Dinero recibido" ? (
+            <CircleDollarSign />
+          ) : titulo === "Compras registradas" ? (
+            <Package />
+          ) : (
+            <Wallet />
+          )}
+        </span>
+      </div>
+      <p className="gestion-cifra-valor">{valor}</p>
+      {detalle && <p className="gestion-cifra-nota">{detalle}</p>}
     </article>
   );
 }
