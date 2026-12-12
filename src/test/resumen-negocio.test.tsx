@@ -65,7 +65,10 @@ describe("Resumen del negocio desde sus controles", () => {
     render(<ResumenNegocio />);
     expect(tarjeta("Ventas registradas").getByText("$10.000")).toBeInTheDocument();
     expect(tarjeta("Dinero recibido").getByText("$5.000")).toBeInTheDocument();
-    expect(tarjeta("Diferencia estimada").getByText("$4.000")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Lo que dejan tus ventas" })).getByText("$4.000"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver registros y descargar CSV" }));
     fireEvent.click(screen.getByRole("button", { name: "Descargar resumen CSV" }));
     expect(mocks.descargar).toHaveBeenCalledWith(
       "pamara-resumen-2026-12-01-2026-12-06.csv",
@@ -80,15 +83,18 @@ describe("Resumen del negocio desde sus controles", () => {
     mocks.estado = "pendiente";
     const { unmount } = render(<ResumenNegocio />);
     expect(screen.getByRole("status")).toHaveTextContent("Resumen provisional");
+    fireEvent.click(screen.getByRole("button", { name: "Ver registros y descargar CSV" }));
     fireEvent.click(screen.getByRole("button", { name: "Descargar resumen CSV" }));
     expect(mocks.descargar.mock.lastCall?.[1]).toContain('"Provisional"');
     unmount();
     mocks.estado = "conflicto";
     render(<ResumenNegocio />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver registros y descargar CSV" }));
     expect(screen.getByRole("button", { name: "Descargar resumen CSV" })).toBeDisabled();
   });
   it("no muestra cifras ni exporta cuando el período está invertido", () => {
     render(<ResumenNegocio />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver registros y descargar CSV" }));
     fireEvent.click(screen.getByRole("button", { name: "Elegir fechas" }));
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-12-31" } });
     expect(screen.getByRole("alert")).toHaveTextContent("Elige fechas válidas");
@@ -96,6 +102,7 @@ describe("Resumen del negocio desde sus controles", () => {
   });
   it("no presenta cobros futuros como dinero ya recibido", () => {
     render(<ResumenNegocio />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver registros y descargar CSV" }));
     fireEvent.click(screen.getByRole("button", { name: "Elegir fechas" }));
     fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2027-01-01" } });
     expect(screen.getByRole("alert")).toHaveTextContent(

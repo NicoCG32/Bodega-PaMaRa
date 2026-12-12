@@ -62,6 +62,10 @@ Tras generar las imágenes, se puede revisar cada formato y guardarlo como JPEG.
 
 En **Resumen** se elige hoy, la semana desde el lunes, el mes actual, el mes anterior o un intervalo con **Elegir fechas**. Las dos fechas están incluidas y corresponden al día de Chile.
 
+El panel muestra la evolución de ventas y dinero recibido, con fechas que se pueden explorar tocando el gráfico o usando su deslizador. En períodos largos se agrupan días y se indica el intervalo de cada tramo. Los cinco productos más vendidos se pueden ordenar por unidades o por importe.
+
+**Cobro de estas ventas** compara lo cobrado y lo pendiente únicamente de las ventas del período, con pagos hasta el cierre. Los pagos por ventas anteriores forman parte de **Dinero recibido**, sin mezclarse con ese gráfico. **Lo que dejan tus ventas** compara los ingresos y costos conocidos, e indica cuántas unidades tienen costo registrado.
+
 - **Ventas registradas:** importe y unidades de ventas vigentes del período, con los precios guardados al vender.
 - **Dinero recibido:** pagos y abonos fechados en el período, aunque correspondan a ventas anteriores. Los abonos anulados o sustituidos por una corrección no se vuelven a contar.
 - **Saldo por cobrar al cierre:** cuentas anteriores al término elegido, descontando los pagos recibidos hasta ese día. También se distingue lo pendiente de las ventas del período.
@@ -72,7 +76,7 @@ En **Resumen** se elige hoy, la semana desde el lunes, el mes actual, el mes ant
 
 Cambiar la referencia no altera ventas anteriores. Una corrección explícita de la venta puede completar o corregir su costo y queda en el historial. Corregir una compra ajusta las cantidades por diferencia; anularla revierte su entrada si todavía hay unidades suficientes. Recuperar una versión vuelve a validar las existencias. Una referencia retirada al anular una compra debe reemplazarse antes de usarla en ventas nuevas.
 
-El resumen permite revisar sus registros y descargar un CSV con importes, productos, ventas, cobros, saldos y compras. Los cambios locales sin confirmar se señalan como provisionales; los conflictos y las cuentas con fechas o importes por revisar deben resolverse antes de descargar. Las cuentas antiguas sin venta vinculada participan en cobros y saldo, sin atribuirles cantidades que no estaban registradas. Los períodos se recalculan con las correcciones vigentes.
+En **Ver registros y descargar CSV** se puede consultar el detalle de importes, productos, ventas, cobros, saldos y compras, y descargarlo. Los cambios locales sin confirmar se señalan como provisionales; los conflictos y las cuentas con fechas o importes por revisar deben resolverse antes de descargar. Las cuentas antiguas sin venta vinculada participan en cobros y saldo, sin atribuirles cantidades que no estaban registradas. Los períodos se recalculan con las correcciones vigentes.
 
 ## Alcance actual
 
