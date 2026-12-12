@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
-  Mic,
+  Sun,
   Wallet,
   Package,
   ClipboardList,
@@ -13,7 +13,7 @@ import logo from "@/assets/pamara-monograma.webp";
 import { useStore, saldo, proximaCuota, diasHasta, hoy, clp } from "@/lib/store";
 
 const tabs = [
-  { to: "/bodega", label: "Anotar", icon: Mic },
+  { to: "/bodega", label: "Hoy", icon: Sun },
   { to: "/bodega/cobros", label: "Cobros", icon: Wallet },
   { to: "/bodega/encargos", label: "Encargos", icon: ClipboardList },
   { to: "/bodega/stock", label: "Stock", icon: Package },

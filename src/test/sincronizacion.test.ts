@@ -73,6 +73,33 @@ function servidor() {
   };
 }
 describe("Cola durable y conflictos entre dispositivos", () => {
+  it("conserva la capacidad de caja en caché e impide enviarla a un backend anterior", async () => {
+    const srv = servidor(),
+      local = almacen(),
+      estados: EstadoSync[] = [];
+    const motor = new Sincronizador("ana", local, srv.t, (_r, s) => estados.push(s));
+    await motor.sincronizar();
+    const gasto = {
+      tipo: "caja" as const,
+      sentido: "salida" as const,
+      categoria: "envases" as const,
+      medio: "efectivo" as const,
+      monto: 1000,
+      fecha: "2026-12-01",
+      concepto: "Envases nuevos",
+    };
+    expect(() => motor.registrar(gasto)).toThrow("actualizar el registro de caja");
+    const leerAnterior = srv.t.leer;
+    srv.t.leer = async () => ({ ...(await leerAnterior()), gestion: 2 });
+    await motor.sincronizar();
+    expect(estados.at(-1)?.cajaDisponible).toBe(true);
+    const abiertos: EstadoSync[] = [];
+    new Sincronizador("ana", local, srv.t, (_r, s) => abiertos.push(s));
+    expect(abiertos.at(-1)?.cajaDisponible).toBe(true);
+    srv.t.leer = leerAnterior;
+    await motor.sincronizar();
+    expect(estados.at(-1)?.cajaDisponible).toBe(false);
+  });
   it("confirma y conserva la capacidad de gestión, y detecta un backend anterior", async () => {
     const srv = servidor(),
       local = almacen(),

@@ -24,6 +24,7 @@ export type EstadoSync = {
   cola: Pendiente[];
   disponible?: boolean;
   gestionDisponible?: boolean;
+  cajaDisponible?: boolean;
 };
 export type Transporte = {
   leer: () => Promise<{ registros: Registro[]; fecha: string; gestion?: number }>;
@@ -165,6 +166,7 @@ export class Sincronizador {
         cola,
         disponible: this.listo,
         gestionDisponible: this.gestion >= 1,
+        cajaDisponible: this.gestion >= 2,
       });
     } catch {
       this.notificar(this.base, {
@@ -183,6 +185,12 @@ export class Sincronizador {
       throw new Error("Conéctate una vez para abrir los registros de esta cuenta.");
     this.recargarBase();
     const comando = comandoSchema.parse(raw);
+    if (
+      this.gestion < 2 &&
+      (["caja", "corregirCaja", "anularCaja", "clasificarCobro"].includes(comando.tipo) ||
+        ("medio" in comando && comando.medio !== undefined))
+    )
+      throw new Error("Conéctate para actualizar el registro de caja antes de continuar.");
     const cola = this.cola();
     if (cola.some((p) => p.estado === "conflicto"))
       throw new Error("Revisa primero el cambio en conflicto para seguir registrando.");

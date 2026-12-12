@@ -73,6 +73,14 @@ El margen mostrado es la diferencia entre el precio y el costo confirmados en la
 
 El desglose por producto usa los nombres, precios y costos guardados en la venta. La descarga CSV incluye identificadores para contrastar los importes con el historial; los textos que podrían interpretarse como fórmulas se neutralizan. Los cambios pendientes se identifican como provisionales y la descarga se bloquea durante conflictos o ante cuentas que requieren revisión.
 
+## Caja y medios de pago
+
+`caja:<id>` guarda movimientos privados con sentido, categoría, medio, importe, fecha comercial y concepto. Los comandos de registro, corrección y anulación pasan por el mismo reductor y RPC transaccional; la recuperación valida la versión y conserva su identidad. No generan movimientos de inventario ni pagos a proveedores implícitos al comprar.
+
+Los abonos, incluido el inicial, admiten `medio`: efectivo, transferencia o sin indicar. Clasificarlo cambia únicamente ese dato mediante una nueva versión de la cuenta. Corregir un abono conserva su medio si el comando no envía otro. `resumenCaja` deriva los cobros vigentes directamente de esas cuentas, sin crear asientos duplicados; los movimientos anulados y los pagos fuera del período se excluyen.
+
+El backend anuncia `gestion: 2`; la capacidad se conserva en la caché por cuenta. Las operaciones de caja y medios se bloquean frente a un backend anterior. La migración `0013_caja_versionada` amplía únicamente los prefijos aceptados por el RPC; mantiene ámbitos, permisos y transacciones.
+
 ## Resumen de cuenta
 
 El resumen agrupa las compras de un cliente por su identificador, conserva sus precios acordados y muestra pagos vigentes, saldo y próximos compromisos. Se revisa antes de abrir WhatsApp o imprimir. Los cambios pendientes se señalan como provisionales; los conflictos y las diferencias de importes anteriores deben resolverse antes de compartir.

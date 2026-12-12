@@ -1,6 +1,15 @@
 import { useSyncExternalStore } from "react";
 import { PERFUMES } from "./perfumes";
-import type { Cliente, Venta, MovimientoStock, Comando, Compra, CostoProducto } from "./registro";
+import type {
+  Cliente,
+  Venta,
+  MovimientoStock,
+  Comando,
+  Compra,
+  CostoProducto,
+  MovimientoCaja,
+  MedioPago,
+} from "./registro";
 
 export type Cuota = { id: string; monto: number; fecha: string; pagada: boolean; abonado?: number };
 export type Deuda = {
@@ -17,6 +26,7 @@ export type Deuda = {
     corrigeA?: string;
     motivo?: string;
     inicial?: boolean;
+    medio?: MedioPago;
   }[];
   clienteId?: string;
   ventaId?: string;
@@ -125,6 +135,7 @@ export function precioVenta(p: Producto, cfg: Precios = PRECIOS_INICIALES) {
 }
 
 export type State = {
+  caja?: MovimientoCaja[];
   compras?: Compra[];
   costos?: CostoProducto[];
   clientes?: Cliente[];
@@ -255,7 +266,8 @@ export const actions = {
   ejecutar: (comando: Comando, versiones?: Record<string, number>) => enviar(comando, versiones),
   registrarVenta: (datos: Omit<Extract<Comando, { tipo: "venta" }>, "tipo">) =>
     enviar({ tipo: "venta", ...datos }),
-  abonar: (id: string, monto: number) => enviar({ tipo: "abono", deudaId: id, monto }),
+  abonar: (id: string, monto: number, medio?: MedioPago) =>
+    enviar({ tipo: "abono", deudaId: id, monto, ...(medio ? { medio } : {}) }),
   setPrecios: (precios: Precios, versiones?: Record<string, number>) =>
     enviar({ tipo: "precios", precios }, versiones),
   borrarDeuda: (id: string, motivo: string) => enviar({ tipo: "anularDeuda", deudaId: id, motivo }),

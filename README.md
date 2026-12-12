@@ -34,6 +34,8 @@ Por eso separé dos experiencias: **Bodega**, donde la administradora registra y
 
 En Bodega, **Resumen** muestra un panel visual por período: evolución de ventas y cobros, productos más vendidos, estado de cobro y margen estimado. El detalle y la descarga CSV están en **Ver registros y descargar CSV**. **Compras y costos** registra la mercadería y permite estimar márgenes con el precio y el costo guardados en cada venta; los costos desconocidos se muestran aparte.
 
+**Hoy** reúne cobros comprometidos, entregas y reposición, junto a los accesos para registrar movimientos. **Caja** distingue efectivo, transferencias y cobros cuyo medio falta por confirmar, e incorpora gastos, aportes y retiros con historial. El resumen permite comparar períodos de igual duración, completar costos pendientes y preparar un informe semanal para guardar como PDF o texto y compartir después de revisarlo.
+
 | **Bodega · administración**                                     | **Boutique · consulta pública**                      |
 | --------------------------------------------------------------- | ---------------------------------------------------- |
 | Registrar ventas, fiados, abonos, cuotas y encargos             | Explorar perfumes y otros productos publicados       |

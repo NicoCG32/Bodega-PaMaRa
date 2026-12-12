@@ -49,6 +49,7 @@ function Historial() {
             {[
               ["venta", "Ventas"],
               ["compra", "Compras de mercadería"],
+              ["caja", "Entradas y salidas de caja"],
               ["costo", "Costos de referencia"],
               ["movimiento", "Entradas y salidas de existencias"],
               ["deuda", "Cuentas y abonos"],

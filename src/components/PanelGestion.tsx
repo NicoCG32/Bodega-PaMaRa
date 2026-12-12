@@ -112,7 +112,7 @@ export function PanelGestion({ resumen: r, estado }: { resumen: ResumenGestion; 
             </div>
             <div className="gestion-cobertura">
               <span>
-                {r.unidades - r.unidadesSinCosto} de {r.unidades} unidades tienen costo
+                Unidades con costo: {r.unidades - r.unidadesSinCosto} de {r.unidades}.
               </span>
               <div
                 role="progressbar"

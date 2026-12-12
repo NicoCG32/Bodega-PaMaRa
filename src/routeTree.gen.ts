@@ -17,6 +17,7 @@ import { Route as EncargosRouteImport } from './routes/encargos'
 import { Route as VaultRouteImport } from './routes/vault'
 import { Route as BodegaIndexRouteImport } from './routes/bodega.index'
 import { Route as BodegaAjustesRouteImport } from './routes/bodega.ajustes'
+import { Route as BodegaCajaRouteImport } from './routes/bodega.caja'
 import { Route as BodegaCobrosRouteImport } from './routes/bodega.cobros'
 import { Route as BodegaComprasRouteImport } from './routes/bodega.compras'
 import { Route as BodegaEncargosRouteImport } from './routes/bodega.encargos'
@@ -64,6 +65,11 @@ const BodegaIndexRoute = BodegaIndexRouteImport.update({
 const BodegaAjustesRoute = BodegaAjustesRouteImport.update({
   id: '/bodega/ajustes',
   path: '/bodega/ajustes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BodegaCajaRoute = BodegaCajaRouteImport.update({
+  id: '/bodega/caja',
+  path: '/bodega/caja',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BodegaCobrosRoute = BodegaCobrosRouteImport.update({
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/encargos': typeof EncargosRoute
   '/vault': typeof VaultRoute
   '/bodega/ajustes': typeof BodegaAjustesRoute
+  '/bodega/caja': typeof BodegaCajaRoute
   '/bodega/cobros': typeof BodegaCobrosRoute
   '/bodega/compras': typeof BodegaComprasRoute
   '/bodega/encargos': typeof BodegaEncargosRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByTo {
   '/encargos': typeof EncargosRoute
   '/vault': typeof VaultRoute
   '/bodega/ajustes': typeof BodegaAjustesRoute
+  '/bodega/caja': typeof BodegaCajaRoute
   '/bodega/cobros': typeof BodegaCobrosRoute
   '/bodega/compras': typeof BodegaComprasRoute
   '/bodega/encargos': typeof BodegaEncargosRoute
@@ -153,6 +161,7 @@ export interface FileRoutesById {
   '/encargos': typeof EncargosRoute
   '/vault': typeof VaultRoute
   '/bodega/ajustes': typeof BodegaAjustesRoute
+  '/bodega/caja': typeof BodegaCajaRoute
   '/bodega/cobros': typeof BodegaCobrosRoute
   '/bodega/compras': typeof BodegaComprasRoute
   '/bodega/encargos': typeof BodegaEncargosRoute
@@ -173,6 +182,7 @@ export interface FileRouteTypes {
     | '/encargos'
     | '/vault'
     | '/bodega/ajustes'
+    | '/bodega/caja'
     | '/bodega/cobros'
     | '/bodega/compras'
     | '/bodega/encargos'
@@ -191,6 +201,7 @@ export interface FileRouteTypes {
     | '/encargos'
     | '/vault'
     | '/bodega/ajustes'
+    | '/bodega/caja'
     | '/bodega/cobros'
     | '/bodega/compras'
     | '/bodega/encargos'
@@ -209,6 +220,7 @@ export interface FileRouteTypes {
     | '/encargos'
     | '/vault'
     | '/bodega/ajustes'
+    | '/bodega/caja'
     | '/bodega/cobros'
     | '/bodega/compras'
     | '/bodega/encargos'
@@ -228,6 +240,7 @@ export interface RootRouteChildren {
   EncargosRoute: typeof EncargosRoute
   VaultRoute: typeof VaultRoute
   BodegaAjustesRoute: typeof BodegaAjustesRoute
+  BodegaCajaRoute: typeof BodegaCajaRoute
   BodegaCobrosRoute: typeof BodegaCobrosRoute
   BodegaComprasRoute: typeof BodegaComprasRoute
   BodegaEncargosRoute: typeof BodegaEncargosRoute
@@ -297,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BodegaAjustesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bodega/caja': {
+      id: '/bodega/caja'
+      path: '/bodega/caja'
+      fullPath: '/bodega/caja'
+      preLoaderRoute: typeof BodegaCajaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/bodega/cobros': {
       id: '/bodega/cobros'
       path: '/bodega/cobros'
@@ -364,6 +384,7 @@ const rootRouteChildren: RootRouteChildren = {
   EncargosRoute: EncargosRoute,
   VaultRoute: VaultRoute,
   BodegaAjustesRoute: BodegaAjustesRoute,
+  BodegaCajaRoute: BodegaCajaRoute,
   BodegaCobrosRoute: BodegaCobrosRoute,
   BodegaComprasRoute: BodegaComprasRoute,
   BodegaEncargosRoute: BodegaEncargosRoute,

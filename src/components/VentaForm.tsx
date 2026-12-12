@@ -9,7 +9,8 @@ import {
   type Cuota,
   type Encargo,
 } from "@/lib/store";
-import type { Venta } from "@/lib/registro";
+import type { Venta, MedioPago } from "@/lib/registro";
+import { MedioPagoCampo } from "./MedioPagoCampo";
 import { intentar, campoRegistro } from "@/lib/registro-ui";
 import { capturarVersiones, useSincronizacion } from "@/lib/cloudSync";
 
@@ -37,7 +38,8 @@ export function VentaForm({
   venta?: Venta;
 }) {
   const { productos, precios, clientes = [], deudas, costos = [] } = useStore();
-  const { gestionDisponible } = useSincronizacion();
+  const { gestionDisponible, cajaDisponible } = useSincronizacion();
+  const [medio, setMedio] = useState<MedioPago>("sin_indicar");
   const inicial = productoInicial ?? borrador?.codigo ?? encargo?.codigo ?? "";
   const nombreInicial = borrador?.cliente ?? encargo?.cliente ?? "";
   const coincidencias = clientes.filter(
@@ -123,9 +125,10 @@ export function VentaForm({
             const ls = lineas.map((l) => ({
               codigo: l.codigo,
               nombre:
-                productos.find((p) => p.codigo === l.codigo)?.inspiracion ||
-                productos.find((p) => p.codigo === l.codigo)?.nombre ||
-                l.codigo,
+                venta?.lineas.find((anterior) => anterior.codigo === l.codigo)?.nombre ??
+                (productos.find((p) => p.codigo === l.codigo)?.inspiracion ||
+                  productos.find((p) => p.codigo === l.codigo)?.nombre ||
+                  l.codigo),
               cantidad: Number(l.cantidad),
               precio: Number(l.precio),
               ...(gestionDisponible
@@ -148,6 +151,7 @@ export function VentaForm({
                 cliente: cli,
                 lineas: ls,
                 abonoInicial: modo === "contado" ? total : Number(abono),
+                ...(cajaDisponible ? { medio } : {}),
                 cuotas: modo === "fiado" ? plan : [],
                 ...(encargo ? { encargoId: encargo.id } : {}),
               });
@@ -335,6 +339,9 @@ export function VentaForm({
             </label>
           )}
         </>
+      )}
+      {!venta && cajaDisponible && (modo === "contado" || Number(abono) > 0) && (
+        <MedioPagoCampo value={medio} onChange={setMedio} />
       )}
       {(venta || modo === "fiado") && (
         <fieldset className="space-y-3">

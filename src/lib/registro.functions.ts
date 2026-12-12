@@ -12,7 +12,7 @@ export const leerBodega = createServerFn({ method: "GET" })
     return JSON.stringify({
       registros: await leerRegistros(context.userId),
       fecha: new Date().toISOString(),
-      gestion: 1,
+      gestion: 2,
     });
   });
 export const respaldoAnteriorBodega = createServerFn({ method: "GET" })
@@ -43,7 +43,7 @@ export const versionesBodega = createServerFn({ method: "GET" })
       clave: z
         .string()
         .regex(
-          /^(producto|precios|cliente|venta|deuda|encargo|telefono|movimiento|compra|costo):.+/,
+          /^(producto|precios|cliente|venta|deuda|encargo|telefono|movimiento|compra|costo|caja):.+/,
         )
         .max(240),
       antes: z.number().int().positive().optional(),

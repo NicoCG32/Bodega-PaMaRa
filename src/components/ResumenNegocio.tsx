@@ -2,6 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ChartNoAxesCombined, CircleDollarSign, Package, Wallet } from "lucide-react";
 import { PanelGestion } from "./PanelGestion";
+import { ComparacionGestion } from "./ComparacionGestion";
+import { CostosPendientes } from "./CostosPendientes";
+import { CompartirGestion } from "./CompartirGestion";
+import { periodoAnterior, resumenCaja } from "@/lib/gestion-diaria";
 import "@/gestion.css";
 import { clp, hoy, useStore } from "@/lib/store";
 import { useSincronizacion } from "@/lib/cloudSync";
@@ -23,6 +27,7 @@ export function ResumenNegocio() {
   const [atajo, setAtajo] = useState("mes");
   const [mostrarFechas, setMostrarFechas] = useState(false);
   const [mostrarRegistros, setMostrarRegistros] = useState(false);
+  const [mostrarCompartir, setMostrarCompartir] = useState(false);
   const [limite, setLimite] = useState(10);
   const [detalle, setDetalle] = useState<"ventas" | "cobros" | "saldos" | "compras">("ventas");
   const [filas, setFilas] = useState(20);
@@ -35,6 +40,14 @@ export function ResumenNegocio() {
     }
   }, [s, periodo]);
   const provisional = sync.estado !== "sincronizado" || sync.pendientes > 0;
+  const anterior = useMemo(() => {
+    try {
+      return r ? resumenGestion(s, periodoAnterior(r.periodo)) : null;
+    } catch {
+      return null;
+    }
+  }, [s, r]);
+  const caja = useMemo(() => (r ? resumenCaja(s, r.periodo) : null), [s, r]);
   const conflicto = sync.estado === "conflicto";
   const requiereRevision = !!r && (r.pagosSinFecha > 0 || r.cuentasPorRevisar > 0);
   return (
@@ -44,9 +57,14 @@ export function ResumenNegocio() {
           <p className="eyebrow">Tu negocio en cifras</p>
           <h1 className="text-3xl font-semibold">Resumen del negocio</h1>
         </div>
-        <Link to="/bodega/compras" className={boton}>
-          Compras y costos
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/bodega/caja" className={boton}>
+            Caja
+          </Link>
+          <Link to="/bodega/compras" className={boton}>
+            Compras y costos
+          </Link>
+        </div>
       </div>
       <p className="text-muted-foreground">
         Mira cuánto vendiste, cuánto recibiste y qué queda por cobrar. Los importes se calculan con
@@ -163,6 +181,8 @@ export function ResumenNegocio() {
             />
           </div>
           <PanelGestion resumen={r} estado={s} />
+          {anterior && <ComparacionGestion actual={r} anterior={anterior} />}
+          <CostosPendientes ventas={r.ventas} />
           {(r.cuentasAnteriores > 0 || r.pagosSinFecha > 0 || r.cuentasPorRevisar > 0) && (
             <div className="rounded-xl bg-secondary p-3 text-sm">
               {r.cuentasAnteriores > 0 && (
@@ -186,6 +206,32 @@ export function ResumenNegocio() {
                 </p>
               )}
             </div>
+          )}
+          <button
+            type="button"
+            className="gestion-abrir-detalle"
+            aria-expanded={mostrarCompartir}
+            onClick={() => {
+              if (!mostrarCompartir) {
+                setPeriodo(periodoGestion("semana", hoy()));
+                setAtajo("semana");
+                setFilas(20);
+              }
+              setMostrarCompartir((v) => !v);
+            }}
+          >
+            {mostrarCompartir ? "Ocultar resumen para compartir" : "Preparar resumen semanal"}
+            <span aria-hidden="true">{mostrarCompartir ? "−" : "+"}</span>
+          </button>
+          {mostrarCompartir && caja && (
+            <CompartirGestion
+              resumen={r}
+              caja={caja}
+              provisional={provisional}
+              bloqueado={
+                conflicto || sync.estado === "cargando" || requiereRevision || caja.sinFecha > 0
+              }
+            />
           )}
           <button
             type="button"
