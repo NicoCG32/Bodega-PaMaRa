@@ -99,6 +99,13 @@
       "when": 1797094997562,
       "tag": "0013_caja_versionada",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797096264803,
+      "tag": "0014_aplicar_caja_versionada_pendiente_noop",
+      "breakpoints": true
     }
   ]
 }
