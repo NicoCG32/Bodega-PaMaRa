@@ -1,3 +1,12 @@
+import {
+  codigoPerfume,
+  etiquetaEnvase,
+  normCodigo,
+  opcionesEnvase,
+  porFragancia,
+  volumen,
+  fragancia,
+} from "@/lib/envases";
 import { useRef, useState } from "react";
 import {
   actions,
@@ -37,10 +46,15 @@ export function VentaForm({
   borrador?: BorradorVenta;
   venta?: Venta;
 }) {
-  const { productos, precios, clientes = [], deudas, costos = [] } = useStore();
+  const { productos: inventario, precios, clientes = [], deudas, costos = [] } = useStore();
   const { gestionDisponible, cajaDisponible } = useSincronizacion();
   const [medio, setMedio] = useState<MedioPago>("sin_indicar");
-  const inicial = productoInicial ?? borrador?.codigo ?? encargo?.codigo ?? "";
+  const inicial = normCodigo(productoInicial ?? borrador?.codigo ?? encargo?.codigo ?? "");
+  const grupos = porFragancia(inventario);
+  const productos = [...grupos.values()]
+    .flatMap(opcionesEnvase)
+    .filter((p) => !p.codigo.startsWith("O-") || !codigoPerfume(p.nombre));
+  const inicialProducto = productos.find((p) => p.codigo === inicial);
   const nombreInicial = borrador?.cliente ?? encargo?.cliente ?? "";
   const coincidencias = clientes.filter(
     (c) => c.nombre.toLowerCase() === nombreInicial.toLowerCase(),
@@ -67,12 +81,7 @@ export function VentaForm({
             borrador?.total
               ? borrador.total / (borrador.cantidad ?? 1)
               : (encargo?.precio ??
-                  (productos.find((p) => p.codigo === inicial)
-                    ? precioVenta(
-                        productos.find((p) => p.codigo === inicial)!,
-                        precios,
-                      ).precio
-                    : 0)),
+                  (inicialProducto ? precioVenta(inicialProducto, precios).precio : 0)),
           ),
         },
       ],
@@ -94,6 +103,12 @@ export function VentaForm({
   const [guardado, setGuardado] = useState(false);
   const ocupado = useRef(false);
   const total = lineas.reduce((n, l) => n + Number(l.cantidad) * Number(l.precio), 0);
+  function prevision(codigo: string, cantidad: number) {
+    const stock = productos.find((p) => p.codigo === codigo)?.stock ?? 0;
+    if (cantidad > stock)
+      return "Faltan unidades en bodega. Revisa el tamaño o registra la llegada.";
+    return "Bodega después de vender · " + (stock - cantidad) + " de " + stock;
+  }
   function cambiar(i: number, key: "codigo" | "cantidad" | "precio" | "costo", value: string) {
     setLineas((ls) =>
       ls.map((l, n) => {
@@ -142,11 +157,17 @@ export function VentaForm({
                 versiones,
               );
             else {
-              const cli = clientes.find((c) => c.id === clienteId) ?? {
-                id: nuevoId,
-                nombre: nombre.trim(),
-                telefono: telefono.trim() || undefined,
-              };
+              if (!clienteId && !nombre.trim() && (modo === "fiado" || telefono.trim()))
+                throw new Error("Escribe el nombre de la persona.");
+              const cli =
+                clientes.find((c) => c.id === clienteId) ??
+                (!nombre.trim()
+                  ? { id: "mostrador:" + nuevoId, nombre: "Venta de mostrador" }
+                  : {
+                      id: nuevoId,
+                      nombre: nombre.trim(),
+                      telefono: telefono.trim() || undefined,
+                    });
               actions.registrarVenta({
                 cliente: cli,
                 lineas: ls,
@@ -167,7 +188,10 @@ export function VentaForm({
     >
       <h3 className="text-2xl font-semibold">{venta ? "Corregir venta" : "Registrar venta"}</h3>
       {!venta && (
-        <>
+        <details open={modo === "fiado" || !!nombreInicial} className="space-y-3">
+          <summary className="cursor-pointer py-2 font-semibold">
+            {modo === "fiado" ? "Cliente para el cobro" : "Datos del cliente (opcional)"}
+          </summary>
           <label className="block font-semibold">
             Cliente
             <select
@@ -189,7 +213,7 @@ export function VentaForm({
               <label className="font-semibold">
                 Nombre
                 <input
-                  required
+                  required={modo === "fiado"}
                   maxLength={160}
                   className={campoRegistro}
                   value={nombre}
@@ -208,7 +232,7 @@ export function VentaForm({
               </label>
             </div>
           )}
-        </>
+        </details>
       )}
       {venta && (
         <p>
@@ -217,9 +241,9 @@ export function VentaForm({
       )}
       <div className="space-y-3">
         {lineas.map((l, i) => (
-          <fieldset key={i} className="rounded-2xl bg-secondary/50 p-3">
+          <fieldset key={i} className="min-w-0 rounded-2xl bg-secondary/50 p-3">
             <legend className="px-1 font-semibold">Producto {i + 1}</legend>
-            <label className="block">
+            <label className="block min-w-0">
               Perfume o producto
               <select
                 required
@@ -229,13 +253,46 @@ export function VentaForm({
                 onChange={(e) => cambiar(i, "codigo", e.target.value)}
               >
                 <option value="">Selecciona un producto</option>
-                {productos.map((p) => (
-                  <option key={p.codigo} value={p.codigo}>
-                    {p.codigo} · {p.inspiracion || p.nombre} · {p.stock} disponibles
-                  </option>
-                ))}
+                {productos
+                  .filter((p) => p.stock > 0 || p.codigo === l.codigo)
+                  .sort((a, b) =>
+                    etiquetaEnvase(a.codigo).localeCompare(etiquetaEnvase(b.codigo), "es", {
+                      numeric: true,
+                    }),
+                  )
+                  .map((p) => (
+                    <option key={p.codigo} value={p.codigo}>
+                      {p.codigo.startsWith("O-") ? "" : etiquetaEnvase(p.codigo) + " · "}
+                      {p.inspiracion || p.nombre} · {p.stock} disponibles
+                    </option>
+                  ))}
               </select>
             </label>
+            {volumen(l.codigo) && (
+              <div className="mt-2 flex gap-1">
+                {productos
+                  .filter((p) => fragancia(p.codigo) === fragancia(l.codigo))
+                  .map((p) => (
+                    <button
+                      key={p.codigo}
+                      type="button"
+                      disabled={
+                        !p.stock &&
+                        p.codigo !== l.codigo &&
+                        !venta?.lineas.some((x) => x.codigo === p.codigo)
+                      }
+                      aria-pressed={l.codigo === p.codigo}
+                      onClick={() => {
+                        if (p.codigo !== l.codigo) cambiar(i, "codigo", p.codigo);
+                      }}
+                      className="min-h-12 flex-1 rounded-xl bg-card text-sm font-bold aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-50"
+                    >
+                      {volumen(p.codigo)} ml{" "}
+                      <small className="block font-normal">{p.stock} en bodega</small>
+                    </button>
+                  ))}
+              </div>
+            )}
             <div className="mt-2 grid grid-cols-2 gap-3">
               <label>
                 Unidades
@@ -265,8 +322,14 @@ export function VentaForm({
                 />
               </label>
             </div>
+            {!venta && l.codigo && (
+              <p className="mt-2 text-sm font-medium" aria-live="polite">
+                {prevision(l.codigo, Number(l.cantidad))}
+              </p>
+            )}
             {gestionDisponible && (
-              <>
+              <details className="mt-3 text-sm">
+                <summary className="cursor-pointer py-2">Costo de compra (opcional)</summary>
                 <label className="mt-3 block text-sm">
                   Costo por unidad (opcional)
                   <input
@@ -284,7 +347,7 @@ export function VentaForm({
                   Revisa el costo de estas unidades. Se conservará con la venta; vacío significa
                   desconocido.
                 </p>
-              </>
+              </details>
             )}
             {lineas.length > 1 && (
               <button

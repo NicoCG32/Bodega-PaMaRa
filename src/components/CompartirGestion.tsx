@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "@/lib/envases";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { ResumenGestion } from "@/lib/gestion";
@@ -59,7 +60,8 @@ export function CompartirGestion({
         <ul className="mt-2 space-y-2 text-sm">
           {r.productos.slice(0, 5).map((p) => (
             <li key={p.codigo}>
-              {p.codigo} · {p.nombre} · {p.unidades} {p.unidades === 1 ? "unidad" : "unidades"}
+              {etiquetaEnvase(p.codigo)} · {p.nombre} · {p.unidades}{" "}
+              {p.unidades === 1 ? "unidad" : "unidades"}
             </li>
           ))}
         </ul>

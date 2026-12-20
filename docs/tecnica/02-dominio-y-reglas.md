@@ -6,7 +6,7 @@ Las reglas se ejecutan en [`registro.ts`](../../src/lib/registro.ts), tanto para
 
 ```mermaid
 erDiagram
-    CLIENTE ||--o{ VENTA : identifica
+    CLIENTE o|--o{ VENTA : identifica
     VENTA o|--|| DEUDA : registra
     VENTA ||--|{ LINEA : contiene
     PRODUCTO ||--o{ LINEA : referencia
@@ -21,6 +21,8 @@ Estas relaciones se mantienen mediante identificadores en los documentos de nego
 Los clientes nuevos tienen identificador propio. Dos personas con el mismo nombre pueden conservar cuentas diferentes. Los productos mantienen su código; cambiarlo requiere crear otro producto para preservar las referencias anteriores.
 
 ## Ventas y pagos
+
+Una venta de mostrador pagada en su totalidad puede guardarse sin datos personales. Lleva un identificador de mostrador único y conserva su cuenta saldada sin crear una ficha de cliente. El fiado requiere identificar al cliente.
 
 - Una venta contiene una o varias líneas, cantidades enteras positivas y el precio acordado por unidad. El total debe ser positivo.
 - La venta, su cuenta, el pago inicial y las salidas de inventario se confirman juntos. Si falta stock o aparece una revisión incompatible, no se confirma ninguno de esos efectos.
@@ -43,19 +45,21 @@ Cada confirmación conserva fecha de servidor, cuenta autora, motivo y versiones
 
 ## Inventario y precios
 
+El código visible F corresponde a la clave histórica M. Cada tamaño tiene existencias, precio, costo y movimientos independientes. La clave sin sufijo sigue representando el frasco original de 100 ml, excepto M-61, de 20 ml. Los otros tamaños se identifican mediante un sufijo como `-50ML`. Los envases sin registro aparecen a pedido con cero unidades. La operación `asignarEnvase` mueve unidades de un artículo mal clasificado al perfume de su mismo código en una única transacción.
+
 | Regla                 | Comportamiento                                                                                           |
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | Existencias           | Se rechazan salidas que produzcan stock negativo; no se oculta el exceso aplicando cero.                 |
 | Llegada de mercadería | Registra cantidades y movimientos de entrada. Una captura de varias líneas se guarda como una operación. |
-| Ajuste desde la ficha | Cambiar el stock existente exige indicar el motivo.                                                      |
+| Ajuste desde la ficha | Al confirmar, el sistema registra el motivo «Corrección de conteo».                                                      |
 | Retirar producto      | Requiere cero existencias; conserva el registro y su historial.                                          |
 | Reposición            | Se sugieren productos agotados con encargos pendientes o ventas recientes.                               |
 | Liquidación           | Stock positivo y al menos 30 días sin movimiento, según fechas disponibles.                              |
-| Precio normal         | Precio propio, o precio base si no está definido.                                                        |
+| Precio normal         | Precio propio, luego precio por tamaño para perfumes o general para los demás productos.                                                        |
 | Sin stock             | Precio base más recargo por encargo.                                                                     |
 | Liquidación           | Precio base menos descuento, con mínimo cero.                                                            |
 
-Los valores iniciales siguen siendo $15.000 CLP, recargo de $2.000 y descuento de $3.000. Los importes nuevos se registran en pesos enteros. `hoy()` utiliza el día de Chile y `uid()` genera UUID con `crypto.randomUUID()`.
+Los precios iniciales son $7.000 para 20 ml, $12.000 para 50 ml, $17.000 para 100 ml y $15.000 para otros productos. El recargo inicial es de $2.000 y el descuento de $3.000. Los importes nuevos se registran en pesos enteros. `hoy()` utiliza el día de Chile y `uid()` genera UUID con `crypto.randomUUID()`.
 
 ## Costos y compras
 

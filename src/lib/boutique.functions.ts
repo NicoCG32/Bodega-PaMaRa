@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { aPublico, type ItemPublico } from "./boutique";
+import { aPublico, catalogoConEnvases, type ItemPublico } from "./boutique";
 import { conCatalogo, type Precios, type Producto } from "./store";
 
 /** Público: lee la vitrina compartida (solo productos marcados para la Boutique). */
@@ -40,8 +40,12 @@ export const catalogoPublico = createServerFn({ method: "GET" }).handler(
         .map((f) => f.data as unknown as Producto)
         .filter((p) => p && typeof p.codigo === "string"),
     ).filter((p) => !privados.has(p.codigo));
-    const items = aPublico(productos, (aj?.precios as unknown as Precios) ?? undefined, vistas);
-    const rutas = items.map((i) => i.foto).filter((r): r is string => !!r);
+    const items = aPublico(
+      catalogoConEnvases(productos, privados),
+      (aj?.precios as unknown as Precios) ?? undefined,
+      vistas,
+    );
+    const rutas = [...new Set(items.map((i) => i.foto).filter((r): r is string => !!r))];
     if (rutas.length) {
       // Solo se firman fotos de productos ya visibles en la vitrina (items filtrados arriba).
       const { data: urls } = await supabaseAdmin.storage

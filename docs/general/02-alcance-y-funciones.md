@@ -14,6 +14,14 @@ La aplicación se divide en **Boutique**, **pública sin registro para clientes*
 | Avisos    | Aviso local con la aplicación abierta; registro web push y trabajo de cron   | La entrega con app cerrada requiere configuración FCM y pruebas externas.                                       |
 | Android   | APK beta TWA                                                                 | Carga la web; necesita internet, dominio disponible y navegador compatible.                                     |
 
+## Perfumes y ventas rápidas
+
+- **Llegada**. Puedes dictar «F25 de 50 mililitros» o «efe sesenta y uno». Revisa el nombre y el tamaño resaltado antes de confirmar. Si omites el tamaño se propone 100 ml, salvo para F61, que propone 20 ml.
+- **Corrección de conteo**. Elige el tamaño y pulsa **−**. La confirmación muestra cuántas unidades quedarán. Para ajustar varias a la vez, entra en **Editar / precio**, cambia **En bodega** y confirma el nuevo total.
+- **Error de categoría**. Si en **Ropa y Cosmética** figura un código de perfume, usa **Pasar a perfumes** para trasladar esas unidades. Si solo se trata de un duplicado, corrige el conteo con **−**.
+- **Venta**. Elige el tamaño y pulsa **Registrar venta**. Si pagó todo, puedes guardar sin datos del cliente. Si queda fiado, indica a quién cobrar. Cada venta descuenta sus unidades automáticamente.
+- **Precios**. Cambia los tres valores en **Ajustes**. El precio propio de un envase tiene prioridad. La Boutique muestra una ficha por fragancia y distingue los tamaños en el pedido por WhatsApp.
+
 ## Flujo de quien administra
 
 ```mermaid

@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "@/lib/envases";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ChartNoAxesCombined, CircleDollarSign, Package, Wallet } from "lucide-react";
@@ -274,7 +275,7 @@ export function ResumenNegocio() {
                         {r.productos.slice(0, limite).map((p) => (
                           <tr key={p.codigo} className="border-t border-border">
                             <th scope="row" className="p-3 font-normal">
-                              <strong>{p.codigo}</strong>
+                              <strong>{etiquetaEnvase(p.codigo)}</strong>
                               <div>{p.nombre}</div>
                               <div aria-hidden="true" className="mt-2 h-1 rounded bg-secondary">
                                 <div
@@ -433,7 +434,7 @@ function Detalle({
       ? r.ventas.slice(0, limite).map((v) => ({
           id: v.id,
           titulo: `${diaGestion(v.creada)} · ${v.cliente}`,
-          texto: v.lineas.map((l) => `${l.cantidad} × ${l.codigo}`).join(", "),
+          texto: v.lineas.map((l) => `${l.cantidad} × ${etiquetaEnvase(l.codigo)}`).join(", "),
           importe: v.total,
         }))
       : tipo === "cobros"
@@ -453,7 +454,7 @@ function Detalle({
           : r.compras.slice(0, limite).map((c) => ({
               id: c.id,
               titulo: `${c.fecha} · ${c.proveedor || "Sin proveedor"}`,
-              texto: c.lineas.map((l) => `${l.cantidad} × ${l.codigo}`).join(", "),
+              texto: c.lineas.map((l) => `${l.cantidad} × ${etiquetaEnvase(l.codigo)}`).join(", "),
               importe: c.total,
             }));
   return lista.length ? (

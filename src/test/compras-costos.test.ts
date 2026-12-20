@@ -52,7 +52,9 @@ describe("Compras y costos con historial", () => {
     expect(s.productos[0]).toMatchObject({ stock: 8 });
     expect(s.productos[0]).not.toHaveProperty("costo");
     expect(s.compras![0]).toMatchObject({ total: 12000, sumarStock: true, lineas: compra.lineas });
-    expect(descripcionRegistro("compra:compra-1", s.compras![0])).toContain("3 × H-01 a $4.000");
+    expect(descripcionRegistro("compra:compra-1", s.compras![0])).toContain(
+      "3 × H-01 · 100 ml a $4.000",
+    );
     expect(s.costos![0]).toMatchObject({ codigo: "H-01", unitario: 4000, compraId: "compra-1" });
   });
   it("registra una compra ya ingresada sin volver a sumar existencias", () => {

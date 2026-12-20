@@ -1,3 +1,12 @@
+import {
+  etiquetaEnvase,
+  opcionesEnvase,
+  porFragancia,
+  codigoPerfume,
+  volumen,
+  conEnvase,
+  ENVASES,
+} from "@/lib/envases";
 import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Mic, Square, Loader2, Keyboard, Check, X } from "lucide-react";
@@ -118,7 +127,9 @@ export function VoiceCapture() {
         }
         actions.abonar(d.id, res.total ?? 0);
       } else if (res.tipo === "encargo") {
-        const prod = productos.find((x) => x.codigo === codigo);
+        const prod = [...porFragancia(productos).values()]
+          .flatMap(opcionesEnvase)
+          .find((x) => x.codigo === codigo);
         actions.addEncargo({
           cliente,
           codigo,
@@ -221,13 +232,31 @@ export function VoiceCapture() {
           <p className="text-sm text-muted-foreground">Escuché: “{texto}”</p>
           <dl className="grid grid-cols-2 gap-3 text-base">
             {res.cliente && <Dato k="Clienta/e" v={res.cliente} />}
-            {res.codigo && <Dato k="Código" v={normCodigo(res.codigo)} />}
+            {res.codigo && <Dato k="Código" v={etiquetaEnvase(normCodigo(res.codigo))} />}
             {res.total != null && (
               <Dato k={res.tipo === "abono" ? "Pagó" : "Total"} v={clp(res.total)} />
             )}
             {res.tipo === "fiado" && <Dato k="Pagó ahora" v={clp(res.abono_inicial ?? 0)} />}
             {res.cantidad != null && <Dato k="Cantidad" v={String(res.cantidad)} />}
           </dl>
+          {(res.tipo === "stock" || res.tipo === "encargo") &&
+            res.codigo &&
+            codigoPerfume(res.codigo) && (
+              <div className="flex gap-2">
+                {ENVASES.map((ml) => (
+                  <button
+                    key={ml}
+                    aria-pressed={volumen(res.codigo!) === ml}
+                    onClick={() =>
+                      setRes({ ...res, codigo: conEnvase(normCodigo(res.codigo!), ml) })
+                    }
+                    className="min-h-11 flex-1 rounded-xl bg-secondary font-bold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                  >
+                    {ml} ml
+                  </button>
+                ))}
+              </div>
+            )}
           {res.cuotas.length > 0 && (
             <ul className="space-y-2">
               {res.cuotas.map((c, i) => (
@@ -244,7 +273,7 @@ export function VoiceCapture() {
           {res.tipo === "venta" || res.tipo === "fiado" ? (
             <VentaForm
               borrador={{
-                cliente: res.cliente ?? (res.tipo === "venta" ? "Venta de mostrador" : ""),
+                cliente: res.cliente ?? "",
                 codigo: res.codigo ? normCodigo(res.codigo) : "",
                 cantidad: res.cantidad ?? 1,
                 total: res.total ?? undefined,
@@ -302,7 +331,7 @@ export function VoiceCapture() {
 
 function frase(r: Interpretacion) {
   const quien = r.cliente?.trim() || "Alguien";
-  const cod = r.codigo ? normCodigo(r.codigo) : "";
+  const cod = r.codigo ? etiquetaEnvase(normCodigo(r.codigo)) : "";
   const monto = r.total != null ? clp(r.total) : "";
   switch (r.tipo) {
     case "venta":
@@ -316,7 +345,7 @@ function frase(r: Interpretacion) {
     case "stock": {
       const n = r.cantidad ?? 1;
       return n < 0
-        ? `Vendiste ${-n} ${-n === 1 ? "unidad" : "unidades"} de ${cod}`
+        ? `Retiraste ${-n} ${-n === 1 ? "unidad" : "unidades"} de ${cod}`
         : `Llegaron ${n} ${n === 1 ? "unidad" : "unidades"} de ${cod}`;
     }
     default:

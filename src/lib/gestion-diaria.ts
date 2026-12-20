@@ -1,3 +1,4 @@
+import { normCodigo, opcionesEnvase, porFragancia } from "./envases";
 import type { State } from "./store";
 import { diaGestion, validarPeriodo, type PeriodoGestion } from "./gestion";
 import type { MedioPago } from "./registro";
@@ -60,8 +61,11 @@ export function pendientesHoy(s: State, fecha: string) {
     .filter((d) => d.saldo > 0);
   const encargos = s.encargos.filter((e) => !e.anulado && !e.entregado);
   const demanda = new Map<string, number>();
-  encargos.forEach((e) => demanda.set(e.codigo, (demanda.get(e.codigo) ?? 0) + 1));
-  const reponer = s.productos
+  encargos.forEach((e) =>
+    demanda.set(normCodigo(e.codigo), (demanda.get(normCodigo(e.codigo)) ?? 0) + 1),
+  );
+  const reponer = [...porFragancia(s.productos).values()]
+    .flatMap(opcionesEnvase)
     .filter(
       (p) =>
         p.stock === 0 &&

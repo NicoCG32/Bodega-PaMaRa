@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "./envases";
 import type { State, Deuda } from "./store";
 import { clp, saldo, proximaCuota } from "./store";
 import { abonosVigentes } from "./registro";
@@ -6,6 +7,7 @@ export const cuentaCliente = (d: Deuda) => d.clienteId ?? `cuenta:${d.id}`;
 export function clientesConCuenta(s: State) {
   const clientes = new Map<string, { id: string; nombre: string; telefono: string }>();
   for (const d of s.deudas) {
+    if (d.clienteId?.startsWith("mostrador:") && !saldo(d)) continue;
     const id = cuentaCliente(d);
     const c = s.clientes?.find((c) => c.id === id);
     clientes.set(id, {
@@ -51,7 +53,10 @@ export function resumenCuenta(
     const v = s.ventas?.find((v) => v.id === d.ventaId);
     const items =
       v?.lineas
-        .map((l) => `  ${l.cantidad} × ${l.codigo} ${l.nombre}: ${clp(l.cantidad * l.precio)}`)
+        .map(
+          (l) =>
+            `  ${l.cantidad} × ${etiquetaEnvase(l.codigo)} ${l.nombre}: ${clp(l.cantidad * l.precio)}`,
+        )
         .join("\n") ?? `  ${d.codigo || "Compra anterior"}`;
     const pagos = abonosVigentes(d)
       .map((a) => `  Abono ${a.fecha}: ${clp(a.monto)}`)

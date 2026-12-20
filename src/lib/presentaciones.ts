@@ -1,3 +1,4 @@
+import { fragancia } from "./envases";
 import mujer from "@/assets/presentaciones/mujer.webp";
 import hombre from "@/assets/presentaciones/hombre.webp";
 import teenMujer from "@/assets/presentaciones/teen-mujer.webp";
@@ -14,6 +15,7 @@ export const PRESENTACIONES = [
 export type Presentacion = (typeof PRESENTACIONES)[number];
 
 export function presentacionParaCodigo(codigo: string): Presentacion | undefined {
+  codigo = fragancia(codigo);
   if (/^M-(0[1-9]|[1-5]\d|6[0-6])$/.test(codigo)) return PRESENTACIONES[0];
   if (/^H-(0[1-9]|[1-3]\d|4[0-5])$/.test(codigo)) return PRESENTACIONES[1];
   if (/^T-0[1-6]$/.test(codigo)) return PRESENTACIONES[2];

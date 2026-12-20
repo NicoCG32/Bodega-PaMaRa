@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "@/lib/envases";
 import { useId, useMemo, useState } from "react";
 import { ArrowUpRight, ChartNoAxesCombined, Package, Wallet } from "lucide-react";
 import type { State } from "@/lib/store";
@@ -220,7 +221,7 @@ function Ranking({ resumen: r }: { resumen: ResumenGestion }) {
               <div>
                 <div className="gestion-producto-titulo">
                   <span>
-                    <strong>{p.codigo}</strong>
+                    <strong>{etiquetaEnvase(p.codigo)}</strong>
                     <span>{p.nombre}</span>
                   </span>
                   <b>

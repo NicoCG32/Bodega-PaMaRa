@@ -1,4 +1,13 @@
-import { clp, DIAS_REMATE, diasQuieto, esOtro, type Producto } from "./store";
+import { etiquetaEnvase } from "./envases";
+import {
+  clp,
+  DIAS_REMATE,
+  diasQuieto,
+  esOtro,
+  precioVenta,
+  type Precios,
+  type Producto,
+} from "./store";
 
 export const FB_CREAR = "https://www.facebook.com/marketplace/create/item";
 export const chatgptUrl = (prompt: string) =>
@@ -31,7 +40,7 @@ const publico = (p: Producto) =>
         ? "Mujer"
         : "Juvenil";
 
-export function anuncioIndividual(p: Producto): string {
+export function anuncioIndividual(p: Producto, precios?: Precios): string {
   const remate = enRemate(p);
   const titulo = remate ? `🔥 OFERTA · ${nombreProducto(p)}` : `✨ ${nombreProducto(p)}`;
   const lineas = [
@@ -39,10 +48,10 @@ export function anuncioIndividual(p: Producto): string {
     "",
     esOtro(p)
       ? `• ${p.categoria ? limpiar(p.categoria) : "Producto de calidad"}`
-      : `• Perfume ${publico(p)} · Código ${p.codigo}`,
+      : `• Perfume ${publico(p)} · Código ${etiquetaEnvase(p.codigo)}`,
     !esOtro(p) ? "• Inspiración de alta fijación y gran duración" : null,
-    p.precio
-      ? `• Precio: ${clp(p.precio)}${remate ? " (precio especial por tiempo limitado)" : ""}`
+    p.precio || !esOtro(p)
+      ? `• Precio: ${clp(precioVenta(p, precios).precio)}${remate ? " (precio especial por tiempo limitado)" : ""}`
       : null,
     p.stock <= 2 ? "• ¡Últimas unidades!" : null,
     "• Entrega inmediata 🎁",
@@ -60,12 +69,12 @@ export function filtrarStock(productos: Producto[], f: FiltroStock) {
     .sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
 }
 
-export function anuncioMultiple(productos: Producto[], f: FiltroStock): string {
+export function anuncioMultiple(productos: Producto[], f: FiltroStock, precios?: Precios): string {
   const lista = filtrarStock(productos, f);
   const cab = f === "M" ? "Perfumes Mujer" : f === "H" ? "Perfumes Hombre" : "Perfumes y más";
   const items = lista.map((p) => {
-    const precio = p.precio ? ` · ${clp(p.precio)}` : "";
-    const cod = esOtro(p) ? "" : `${p.codigo} `;
+    const precio = p.precio || !esOtro(p) ? ` · ${clp(precioVenta(p, precios).precio)}` : "";
+    const cod = esOtro(p) ? "" : `${etiquetaEnvase(p.codigo)} `;
     return `• ${cod}${nombreProducto(p)}${precio}${enRemate(p) ? " 🔥" : ""}`;
   });
   return [

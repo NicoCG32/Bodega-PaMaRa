@@ -1,3 +1,11 @@
+import {
+  codigoPerfume,
+  etiquetaCodigo,
+  etiquetaEnvase,
+  fragancia,
+  porFragancia,
+  volumen,
+} from "@/lib/envases";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -95,8 +103,46 @@ const COLECCIONES = [
   { id: "accesorios", label: "Accesorios", icon: ShoppingBag },
 ] satisfies { id: Coleccion; label: string; icon: typeof Layers3 }[];
 
+function SelectorEnvase({
+  opciones,
+  actual,
+  elegir,
+}: {
+  opciones: ItemPublico[];
+  actual: ItemPublico;
+  elegir: (i: ItemPublico) => void;
+}) {
+  if (!actual.perfume || !volumen(actual.codigo)) return null;
+  return (
+    <div
+      className="envases"
+      role="group"
+      aria-label={"Tamaño de " + (actual.inspiracion || actual.nombre)}
+    >
+      {[...opciones]
+        .sort((a, b) => volumen(a.codigo)! - volumen(b.codigo)!)
+        .map((op) => (
+          <button
+            key={op.codigo}
+            type="button"
+            aria-pressed={op.codigo === actual.codigo}
+            onClick={() => elegir(op)}
+          >
+            {volumen(op.codigo)} ml
+          </button>
+        ))}
+    </div>
+  );
+}
+
 function Boutique() {
-  const { data: items } = useSuspenseQuery(catalogoQuery);
+  const { data: variantes } = useSuspenseQuery(catalogoQuery);
+  const grupos = porFragancia(variantes);
+  const items = [...grupos.values()].map((g) => g[0]!);
+  const [elegidos, setElegidos] = useState<Record<string, string>>({});
+  function elegir(i: ItemPublico) {
+    setElegidos((prev) => ({ ...prev, [fragancia(i.codigo)]: i.codigo }));
+  }
   const [col, setCol] = useState<Coleccion>("todo");
   const [disp, setDisp] = useState<Disponibilidad>("todo");
   const [buscar, setBuscar] = useState("");
@@ -105,19 +151,26 @@ function Boutique() {
   const catalogRef = useRef<HTMLDivElement>(null);
   const { p: fichaCodigo } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const ficha = fichaCodigo ? (items.find((x) => x.codigo === fichaCodigo) ?? null) : null;
+  const ficha = fichaCodigo
+    ? (variantes.find((x) => x.codigo === (codigoPerfume(fichaCodigo) ?? fichaCodigo)) ?? null)
+    : null;
   const setFicha = (i: ItemPublico | null) =>
-    navigate({ search: i ? { p: i.codigo } : {}, replace: !i, resetScroll: false });
+    navigate({
+      search: i ? { p: etiquetaCodigo(i.codigo) } : {},
+      replace: !i || !!ficha,
+      resetScroll: false,
+    });
+  const codigoVisto = ficha?.codigo;
   useEffect(() => {
-    if (!ficha) return;
-    void registrarFicha({ data: { codigo: ficha.codigo, tipo: "vista" } }).catch(() => {});
-    window.__lovableEvents?.track?.("project.ficha_vista", { codigo: ficha.codigo });
-  }, [ficha?.codigo]);
+    if (!codigoVisto) return;
+    void registrarFicha({ data: { codigo: codigoVisto, tipo: "vista" } }).catch(() => {});
+    window.__lovableEvents?.track?.("project.ficha_vista", { codigo: codigoVisto });
+  }, [codigoVisto]);
   const [copiado, setCopiado] = useState(false);
   const copiarEnlace = async (codigo: string) => {
     void registrarFicha({ data: { codigo, tipo: "compartir" } }).catch(() => {});
     window.__lovableEvents?.track?.("project.ficha_compartida", { codigo });
-    const url = `${window.location.origin}/?p=${encodeURIComponent(codigo)}`;
+    const url = `${window.location.origin}/?p=${encodeURIComponent(etiquetaCodigo(codigo))}`;
     try {
       if (navigator.share) await navigator.share({ title: "PaMaRa AyN", url });
       else {
@@ -144,15 +197,22 @@ function Boutique() {
     });
   const unidades = bolsa.reduce((a, l) => a + l.cantidad, 0);
   const q = buscar.trim().toLocaleLowerCase("es");
-  const visibles = items
+  const claveBusqueda = fragancia(q);
+  const filtrados = variantes
     .filter(
       (i) =>
         enColeccion(i, col) &&
         (disp === "todo" || i.estado === disp) &&
         (!q ||
-          [i.nombre, i.inspiracion, i.codigo, i.categoria, i.version].some((value) =>
-            value?.toLocaleLowerCase("es").includes(q),
-          )),
+          fragancia(i.codigo) === claveBusqueda ||
+          [
+            i.nombre,
+            i.inspiracion,
+            i.codigo,
+            etiquetaEnvase(i.codigo),
+            i.categoria,
+            i.version,
+          ].some((value) => value?.toLocaleLowerCase("es").includes(q))),
     )
     .sort((a, b) =>
       orden === "nombre"
@@ -161,6 +221,9 @@ function Boutique() {
           ? (a.precio ?? Infinity) - (b.precio ?? Infinity)
           : 0,
     );
+  const visibles = [...porFragancia(filtrados).entries()].map(
+    ([base, grupo]) => grupo.find((p) => p.codigo === elegidos[base]) ?? grupo[0]!,
+  );
   const paginas = Math.max(1, Math.ceil(visibles.length / 12));
   const paginaActual = Math.min(pagina, paginas);
   const mostrados = visibles.slice((paginaActual - 1) * 12, paginaActual * 12);
@@ -373,7 +436,7 @@ function Boutique() {
             ) : (
               <ul className="product-grid">
                 {mostrados.map((i) => (
-                  <li key={i.codigo} className="product-card">
+                  <li key={fragancia(i.codigo)} className="product-card">
                     <button
                       onClick={() => setFicha(i)}
                       className="product-detail-trigger"
@@ -392,7 +455,7 @@ function Boutique() {
                                 : "Para él"
                             : i.categoria || "Selección PaMaRa"}
                         </span>
-                        <span>{i.perfume ? i.codigo : ""}</span>
+                        <span>{i.perfume ? etiquetaCodigo(fragancia(i.codigo)) : ""}</span>
                       </div>
                       <h3>{i.inspiracion || i.nombre}</h3>
                       <p className="product-description">
@@ -410,6 +473,14 @@ function Boutique() {
                         </span>
                       </p>
                     </button>
+                    <SelectorEnvase
+                      actual={i}
+                      opciones={grupos.get(fragancia(i.codigo))!}
+                      elegir={(op) => {
+                        if (disp !== "todo" && disp !== op.estado) setFicha(op);
+                        else elegir(op);
+                      }}
+                    />
                     <Agregar
                       n={cantidad(i.codigo)}
                       onCambio={(d) => cambiar(i, d)}
@@ -484,7 +555,8 @@ function Boutique() {
             <ProductVisual item={ficha} ampliada />
           </div>
           <p className="eyebrow mb-3">
-            {ficha.codigo} · {ETIQUETA[ficha.estado]}
+            {ficha.perfume ? etiquetaEnvase(ficha.codigo) + " · " : ""}
+            {ETIQUETA[ficha.estado]}
           </p>
           <h2>{ficha.inspiracion || ficha.nombre}</h2>
           {ficha.inspiracion && <p className="product-description">{ficha.nombre}</p>}
@@ -501,7 +573,15 @@ function Boutique() {
             </p>
           )}
           {ficha.perfume && <PresentacionProducto codigo={ficha.codigo} />}
-          <p className="mt-4 text-xl font-semibold text-primary">
+          <SelectorEnvase
+            actual={ficha}
+            opciones={grupos.get(fragancia(ficha.codigo))!}
+            elegir={(op) => {
+              elegir(op);
+              setFicha(op);
+            }}
+          />
+          <p aria-live="polite" className="mt-4 text-xl font-semibold text-primary">
             {ficha.precio ? clp(ficha.precio) : "Consultar precio"}
           </p>
           <Agregar
@@ -555,7 +635,9 @@ function Boutique() {
                 {bolsa.map((l) => (
                   <li key={l.item.codigo} className="list-line">
                     <div className="list-line-info">
-                      <p className="eyebrow mb-2">{l.item.perfume ? l.item.codigo : "PaMaRa"}</p>
+                      <p className="eyebrow mb-2">
+                        {l.item.perfume ? etiquetaEnvase(l.item.codigo) : "PaMaRa"}
+                      </p>
                       <strong>{l.item.inspiracion || l.item.nombre}</strong>
                       <small>
                         {l.item.precio ? clp(l.item.precio * l.cantidad) : "Precio a confirmar"}

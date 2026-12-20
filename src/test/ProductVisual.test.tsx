@@ -19,7 +19,7 @@ describe("Imágenes del catálogo", () => {
     render(<ProductVisual item={eden!} />);
     const scene = screen.getByRole("img", { name: /referencial.*Eden de Cacharel/ });
     expect(scene).toHaveAttribute("loading", "lazy");
-    expect(screen.getByText("M-31")).toBeInTheDocument();
+    expect(screen.getByText("F-31")).toBeInTheDocument();
     expect(screen.getByText("Cacharel")).toBeInTheDocument();
     expect(screen.getByText("Imagen referencial")).toBeInTheDocument();
     expect(scene.getAttribute("srcset")).not.toContain("1024w");

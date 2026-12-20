@@ -1,3 +1,4 @@
+import { etiquetaEnvase, opcionesEnvase, porFragancia, fragancia, codigoPerfume } from "./envases";
 import { clp, esOtro, precioVenta, type EstadoVenta, type Precios, type Producto } from "./store";
 
 /** Número de WhatsApp de la tienda (formato 569XXXXXXXX). Vacío = la clienta elige el chat. */
@@ -23,6 +24,23 @@ export type ItemPublico = {
   notas: string | null;
   vistas: number;
 };
+
+// Las variantes implícitas se crean solo a partir de una referencia visible.
+export function catalogoConEnvases(productos: Producto[], privados: Set<string>) {
+  return [...porFragancia(productos).values()].flatMap((grupo) => {
+    const base = grupo.find((p) => p.codigo === fragancia(p.codigo));
+    const opciones =
+      base && !privados.has(base.codigo) && base.enBoutique !== false
+        ? opcionesEnvase(grupo)
+        : grupo;
+    return opciones.filter(
+      (p) =>
+        !privados.has(p.codigo) &&
+        p.enBoutique !== false &&
+        !(esOtro(p) && codigoPerfume(p.nombre)),
+    );
+  });
+}
 
 export type Disponibilidad = "todo" | EstadoVenta;
 
@@ -101,7 +119,7 @@ export function totalBolsa(b: Linea[]) {
 export function mensajePedido(b: Linea[], comuna: string) {
   const lineas = b.map((l) => {
     const t = [
-      l.item.perfume ? `[${l.item.codigo}]` : "",
+      l.item.perfume ? `[${etiquetaEnvase(l.item.codigo)}]` : "",
       l.item.nombre,
       l.item.inspiracion ? `(${l.item.inspiracion})` : "",
     ]
@@ -136,7 +154,7 @@ export function linkPedido(b: Linea[], comuna: string) {
 
 export function mensajeConsulta(i: ItemPublico) {
   const nombre = i.perfume
-    ? `el ${i.codigo}${i.inspiracion ? ` (Inspirado en ${i.inspiracion})` : ""}`
+    ? `el ${etiquetaEnvase(i.codigo)}${i.inspiracion ? ` (Inspirado en ${i.inspiracion})` : ""}`
     : i.nombre;
   const disp =
     i.estado === "encargo" ? "¿Se puede encargar?" : "¿Lo tienes disponible para coordinar?";

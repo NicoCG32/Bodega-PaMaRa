@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "@/lib/envases";
 import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Mic, Square } from "lucide-react";
@@ -59,13 +60,13 @@ export function PanelAnuncio({ texto, onClose }: { texto: string; onClose: () =>
 }
 
 export function PublicarStock() {
-  const { productos } = useStore();
+  const { productos, precios } = useStore();
   const [abierto, setAbierto] = useState(false);
   const [f, setF] = useState<FiltroStock | null>(null);
   if (f)
     return (
       <PanelAnuncio
-        texto={anuncioMultiple(productos, f)}
+        texto={anuncioMultiple(productos, f, precios)}
         onClose={() => (setF(null), setAbierto(false))}
       />
     );
@@ -123,7 +124,7 @@ export function CrearTrend() {
     .filter((p) => p.stock > 0)
     .map((p) =>
       [
-        p.codigo.startsWith("O-") ? "" : p.codigo,
+        p.codigo.startsWith("O-") ? "" : etiquetaEnvase(p.codigo),
         p.inspiracion,
         p.version,
         p.codigo.startsWith("O-") ? p.nombre : "",

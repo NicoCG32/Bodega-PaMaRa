@@ -250,4 +250,35 @@ describe.sequential("Pantalla lógica → servicio real → transacción Postgre
     expect(dos.estado().deudas[0]!.abonos).toHaveLength(3);
     expect(await leerVersiones(usuario, `deuda:${ventaId}`)).toHaveLength(3);
   });
+  it("F25 descuenta solo el envase vendido en bodega y vitrina, incluso al reintentar", async () => {
+    const d = dispositivo();
+    await d.motor.sincronizar();
+    d.motor.registrar({ tipo: "stock", codigo: "M-25", delta: 2, motivo: "Ingreso inicial" });
+    d.motor.registrar({ tipo: "stock", codigo: "F-25 50 ml", delta: 4, motivo: "Ingreso inicial" });
+    await d.motor.sincronizar();
+    const id = d.motor.registrar({
+      tipo: "venta",
+      cliente: { id: "mostrador:prueba", nombre: "Venta de mostrador" },
+      lineas: [{ codigo: "F25", nombre: "Burberry Her", cantidad: 1, precio: 17000 }],
+      abonoInicial: 17000,
+      cuotas: [],
+    });
+    const op = d.motor.cola()[0]!.operacion;
+    await d.motor.sincronizar();
+    expect(d.motor.cola()).toHaveLength(0);
+    await guardarOperacion(usuario, op);
+    const s = estadoDesdeRegistros(await leerRegistros(usuario));
+    expect(s.productos.find((p) => p.codigo === "M-25")?.stock).toBe(1);
+    expect(s.productos.find((p) => p.codigo === "M-25-50ML")?.stock).toBe(4);
+    expect(s.movimientos?.filter((m) => m.ventaId === id)).toHaveLength(1);
+    expect(s.clientes?.some((c) => c.id === "mostrador:prueba")).toBe(false);
+    expect(saldo(s.deudas.find((d) => d.ventaId === id)!)).toBe(0);
+    const result = await conexion.db!.query(
+      "select codigo, (data->>'stock')::int stock from public.productos where codigo like 'M-25%' order by codigo",
+    );
+    expect(result.rows).toEqual([
+      { codigo: "M-25", stock: 1 },
+      { codigo: "M-25-50ML", stock: 4 },
+    ]);
+  });
 });

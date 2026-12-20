@@ -68,6 +68,25 @@ describe("IA sin Lovable", () => {
     );
     expect(f).toHaveBeenCalledTimes(1);
   });
+  it("recupera códigos F mal clasificados sin convertir cosméticos reales", async () => {
+    responder({
+      items: [
+        { codigo: null, nombre: "F-25", tipo: "otro", cantidad: 2 },
+        { codigo: "efe 61", nombre: null, tipo: "otro", cantidad: 1 },
+        { codigo: "M25 50 ml", nombre: null, tipo: "perfume", cantidad: 1 },
+        { codigo: null, nombre: "Crema 50 ml", tipo: "otro", cantidad: 1 },
+      ],
+    });
+    const r = await interpretarBodega({
+      data: { texto: "dos F25, efe 61, M25 de 50 ml y crema", otros: ["F-25"] },
+    });
+    expect(r.items.map((i) => [i.codigo, i.tipo, i.cantidad])).toEqual([
+      ["F-25", "perfume", 2],
+      ["F-61", "perfume", 1],
+      ["F-25 50 ml", "perfume", 1],
+      [null, "otro", 1],
+    ]);
+  });
   it("foto se envía al modelo de visión Groq", async () => {
     const f = responder({
       items: [{ codigo: "H-17", nombre: null, tipo: "perfume", cantidad: 1 }],

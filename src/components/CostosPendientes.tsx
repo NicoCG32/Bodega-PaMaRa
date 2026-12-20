@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "@/lib/envases";
 import { useState } from "react";
 import { clp, useStore } from "@/lib/store";
 import { costoConocido, ventasSinCosto } from "@/lib/gestion-diaria";
@@ -45,7 +46,7 @@ export function CostosPendientes({ ventas }: { ventas?: Venta[] }) {
                       {v.creada.slice(0, 10)} ·{" "}
                       {v.lineas
                         .filter((l) => !costoConocido(l.costo))
-                        .map((l) => `${l.cantidad} × ${l.codigo}`)
+                        .map((l) => `${l.cantidad} × ${etiquetaEnvase(l.codigo)}`)
                         .join(", ")}
                     </p>
                   </div>

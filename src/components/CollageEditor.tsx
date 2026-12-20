@@ -1,3 +1,4 @@
+import { etiquetaEnvase, fragancia, normCodigo } from "@/lib/envases";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, ImagePlus, Search, Share2, Sparkles, X } from "lucide-react";
 import {
@@ -56,7 +57,8 @@ export function CollageEditor() {
     (p) =>
       (filtro === "todos" || (filtro === "stock" ? p.stock > 0 : p.stock <= 0)) &&
       (!q ||
-        `${p.codigo} ${p.referencia.nombre} ${p.referencia.marca}`
+        fragancia(normCodigo(q)) === fragancia(p.codigo) ||
+        `${etiquetaEnvase(p.codigo)} ${p.referencia.nombre} ${p.referencia.marca}`
           .toLocaleLowerCase("es")
           .includes(q)),
   );
@@ -180,7 +182,7 @@ export function CollageEditor() {
                     key={p.codigo}
                     className="collage-product"
                     aria-pressed={elegida}
-                    aria-label={`${elegida ? "Quitar" : "Elegir"} ${p.codigo} ${p.referencia.nombre}`}
+                    aria-label={`${elegida ? "Quitar" : "Elegir"} ${etiquetaEnvase(p.codigo)} ${p.referencia.nombre}`}
                     disabled={!elegida && seleccion.length >= MAX_PERFUMES_COLLAGE}
                     onClick={() => elegir(p.codigo)}
                   >
@@ -194,7 +196,7 @@ export function CollageEditor() {
                     />
                     <span>
                       <small>
-                        {p.codigo} · {p.stock > 0 ? "En stock" : "A pedido"}
+                        {etiquetaEnvase(p.codigo)} · {p.stock > 0 ? "En stock" : "A pedido"}
                       </small>
                       <strong>{p.referencia.nombre}</strong>
                       <small>{p.referencia.marca}</small>
@@ -216,9 +218,9 @@ export function CollageEditor() {
                     type="button"
                     key={p.codigo}
                     onClick={() => elegir(p.codigo)}
-                    aria-label={`Quitar ${p.codigo} de la selección`}
+                    aria-label={`Quitar ${etiquetaEnvase(p.codigo)} de la selección`}
                   >
-                    {p.codigo}
+                    {etiquetaEnvase(p.codigo)}
                     <X size={14} aria-hidden="true" />
                   </button>
                 ))}

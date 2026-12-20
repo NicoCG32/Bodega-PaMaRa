@@ -1,3 +1,4 @@
+import { codigoPerfume, etiquetaCodigo } from "./envases";
 import { createServerFn } from "@tanstack/react-start";
 import { requireAdmin } from "./admin-middleware";
 
@@ -176,6 +177,8 @@ export const transcribir = createServerFn({ method: "POST" })
     }
   });
 
+const instruccionesPerfume = `Perfumes: Hombre H-NN, Mujer F-NN (M es un alias), Juvenil T-NN. "F25", "F-25", "efe veinticinco" y "eme veinticinco" son el mismo perfume F-25, nunca ropa ni cosmética, incluso si figura en otros conocidos. "hache cinco" = H-05. Si indican volumen incluye en codigo los ml (ej. "F-25 50 ml"). Solo hay 20, 50 y 100 ml. No confundas mililitros con unidades ni pesos. Si no mencionan tamaño deja solo el código.`;
+
 export const interpretar = createServerFn({ method: "POST" })
   .middleware([requireAdmin])
   .inputValidator((d: { texto: string; hoy: string; nativo?: string; groq?: string }) => {
@@ -186,14 +189,14 @@ export const interpretar = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<Interpretacion & { motor: Motor; texto_validado: string }> => {
     const system = `Eres la asistente de PaMaRa AyN, un pequeño negocio chileno de perfumes réplica, ropa, cosmética y encargos.
 Hoy es ${data.hoy} (formato AAAA-MM-DD). Clasifica lo que dicta la dueña.
-Códigos de perfume: Hombre "H-NN", Mujer "M-NN", Juveniles "T-NN" (ej. "hache cinco" = H-05, "eme doce" = M-12). Normaliza siempre a letra-guion-dos dígitos.
+${instruccionesPerfume}
 Montos en pesos chilenos: "18 mil" = 18000, "lucas" = mil pesos.
 tipo:
 - "venta": venta pagada completa. Usa cantidad positiva (1 si no indica otra); total solo si se indicó, de lo contrario null. Nunca clasifiques una venta como simple movimiento de stock.
 - "fiado": se vendió a crédito. total = precio; abono_inicial = lo pagado ahora (0 si nada); cuotas = pagos futuros comprometidos con fecha AAAA-MM-DD (resuelve "el viernes" al próximo viernes, "fin de mes" al último día del mes actual). Si dice "me paga X el viernes y el resto a fin de mes", el resto = total - abono_inicial - X.
 - "abono": un cliente pagó parte de una deuda existente. total = monto pagado.
 - "encargo": pedido de un producto para un cliente. total = precio acordado solo si lo dice (ej. "a 18 mil" = 18000), si no null.
-- "stock": llegó o se vendió mercadería. cantidad positiva si llegó, negativa si salió.
+- "stock": llegada o ajuste de inventario sin venta. cantidad positiva si llegó, negativa si salió.
 - "otro": cualquier otra cosa.
 Nombres de clientes con mayúscula inicial. resumen: una frase corta y cálida en español explicando lo entendido.`;
     const text = await groqChat(
@@ -209,7 +212,8 @@ Nombres de clientes con mayúscula inicial. resumen: una frase corta y cálida e
       throw new Error(
         "No pude confirmar los datos. Conservé lo escuchado; revísalo e intenta otra vez.",
       );
-    return { ...r.data, motor: "groq" };
+    const codigo = codigoPerfume(r.data.codigo ?? "");
+    return { ...r.data, ...(codigo ? { codigo: etiquetaCodigo(codigo) } : {}), motor: "groq" };
   });
 
 export type ItemBodega = {
@@ -235,7 +239,7 @@ export const interpretarBodega = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<{ items: ItemBodega[]; motor: Motor }> => {
     const system = `Ayudas a contar la bodega de PaMaRa AyN (perfumes réplica, ropa, cosmética).
-Perfumes: códigos Hombre "H-NN", Mujer "M-NN", Juveniles "T-NN" ("hache diecisiete" = H-17). Normaliza a letra-guion-dos dígitos, tipo "perfume", nombre null.
+${instruccionesPerfume} Para perfumes usa tipo "perfume", nombre null.
 Otros productos (aceites, cremas, prendas) no tienen código: codigo null, tipo "otro", nombre corto con mayúscula inicial. Si se parece a uno conocido, usa exactamente ese nombre. Conocidos: ${data.otros.join(", ") || "ninguno"}.
 La dueña suele nombrar frasco por frasco ("H-17, H-15, H-17"): cada mención suma 1. Si dice cantidad explícita ("dos H-04", "tres aceites") usa esa cantidad.
 Devuelve un ítem por cada mención en el orden en que aparecen (no agrupes, la app agrupa). Ignora muletillas y palabras sueltas sin producto.
@@ -252,7 +256,7 @@ En una foto: lee los códigos visibles en las etiquetas y devuelve un ítem por 
         ]
       : versiones({ ...data, texto: data.texto ?? "" });
     const instrucciones = data.imagen
-      ? "En esta FOTO agrupa por código o nombre: devuelve UNA SOLA fila por producto distinto, cantidad = total de objetos de ese producto en la imagen. No devuelvas una fila por frasco. Cuenta cada objeto exactamente una vez; no listes los mismos objetos una segunda vez. No hay transcripciones que combinar. Las etiquetas ilegibles se omiten."
+      ? "En esta FOTO agrupa por código y tamaño o por nombre: devuelve UNA SOLA fila por producto distinto, cantidad = total de objetos de ese producto en la imagen. No devuelvas una fila por frasco. Cuenta cada objeto exactamente una vez; no listes los mismos objetos una segunda vez. No hay transcripciones que combinar. Las etiquetas ilegibles se omiten."
       : coherencia;
     const text = await groqChat(
       process.env["GROQ_API_KEY"],
@@ -264,7 +268,20 @@ En una foto: lee los códigos visibles en las etiquetas y devuelve un ítem por 
     const r = bodegaValidada.safeParse(JSON.parse(text));
     if (!r.success)
       throw new Error("No pude confirmar los productos. Intenta otra vez antes de guardar.");
-    return { items: r.data.items, motor: "groq" };
+    const items = r.data.items.map((item) => {
+      const codigo = codigoPerfume(item.codigo ?? "") ?? codigoPerfume(item.nombre ?? "");
+      if (codigo)
+        return { ...item, codigo: etiquetaCodigo(codigo), tipo: "perfume" as const, nombre: null };
+      if (
+        item.tipo === "perfume" ||
+        item.codigo ||
+        !item.nombre?.trim() ||
+        /^(?:perfume\s+)?(?:efe|eme|f|m)\s*[-–—]?\s*\d/i.test(item.nombre)
+      )
+        throw new Error("No reconocí el código o el tamaño. Revisa el dictado antes de guardar.");
+      return item;
+    });
+    return { items, motor: "groq" };
   });
 
 /** Turns a spoken meme/trend idea into a ready-to-paste ChatGPT prompt (image + caption). */

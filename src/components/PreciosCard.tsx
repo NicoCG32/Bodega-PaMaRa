@@ -6,7 +6,10 @@ import { intentar } from "@/lib/registro-ui";
 import { VersionesRegistro } from "./VersionesRegistro";
 
 const CAMPOS: { k: keyof Precios; label: string; ayuda: string }[] = [
-  { k: "base", label: "Precio general", ayuda: "Para productos sin precio propio" },
+  { k: "ml20", label: "Perfumes · 20 ml", ayuda: "" },
+  { k: "ml50", label: "Perfumes · 50 ml", ayuda: "" },
+  { k: "ml100", label: "Perfumes · 100 ml", ayuda: "" },
+  { k: "base", label: "Precio general", ayuda: "Ropa y cosmética sin precio propio" },
   {
     k: "recargoEncargo",
     label: "Recargo por encargo (+)",
@@ -24,12 +27,14 @@ export function PreciosCard() {
   const actual = precios ?? PRECIOS_INICIALES;
   const [versiones, setVersiones] = useState(() => capturarVersiones("precios:tienda"));
   const [v, setV] = useState(() =>
-    Object.fromEntries(CAMPOS.map((c) => [c.k, String(actual[c.k])])),
+    Object.fromEntries(CAMPOS.map((c) => [c.k, String(actual[c.k] ?? PRECIOS_INICIALES[c.k])])),
   );
   const [editado, setEditado] = useState(false);
   useEffect(() => {
     if (editado) return;
-    setV(Object.fromEntries(CAMPOS.map((c) => [c.k, String(actual[c.k])])));
+    setV(
+      Object.fromEntries(CAMPOS.map((c) => [c.k, String(actual[c.k] ?? PRECIOS_INICIALES[c.k])])),
+    );
     setVersiones(capturarVersiones("precios:tienda"));
   }, [actual, editado]);
   const num = (k: keyof Precios) => Number(v[k] ?? "");
@@ -52,6 +57,9 @@ export function PreciosCard() {
           />
         </label>
       ))}
+      <p className="text-sm">
+        Ejemplo con el precio general. Los recargos y descuentos también se aplican a cada envase.
+      </p>
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-2xl bg-secondary p-2">
           <p className="text-sm">🔥 Liquidación</p>
@@ -72,6 +80,9 @@ export function PreciosCard() {
             () =>
               actions.setPrecios(
                 {
+                  ml20: num("ml20"),
+                  ml50: num("ml50"),
+                  ml100: num("ml100"),
                   base,
                   recargoEncargo: num("recargoEncargo"),
                   descuentoRemate: num("descuentoRemate"),

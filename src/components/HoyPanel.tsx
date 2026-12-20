@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "@/lib/envases";
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { clp, hoy, useStore } from "@/lib/store";
@@ -59,7 +60,7 @@ export function HoyPanel() {
           <ul>
             {p.entregas.slice(0, 5).map((e) => (
               <li key={e.id}>
-                {e.cliente} · {e.codigo}
+                {e.cliente} · {etiquetaEnvase(e.codigo)}
               </li>
             ))}
           </ul>
@@ -73,7 +74,7 @@ export function HoyPanel() {
             <ul>
               {p.reponer.slice(0, 5).map((r) => (
                 <li key={r.codigo}>
-                  <strong>{r.codigo}</strong> · {r.nombre}
+                  <strong>{etiquetaEnvase(r.codigo)}</strong> · {r.nombre}
                 </li>
               ))}
             </ul>

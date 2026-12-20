@@ -1,3 +1,4 @@
+import { etiquetaEnvase, opcionesEnvase, porFragancia } from "@/lib/envases";
 import { useRef, useState } from "react";
 import { actions, clp, useStore } from "@/lib/store";
 import { capturarVersiones } from "@/lib/cloudSync";
@@ -22,9 +23,9 @@ export function CostosPanel() {
           onChange={(e) => setCodigo(e.target.value)}
         >
           <option value="">Elige un producto</option>
-          {productos.map((p) => (
+          {[...porFragancia(productos).values()].flatMap(opcionesEnvase).map((p) => (
             <option key={p.codigo} value={p.codigo}>
-              {p.codigo} · {p.inspiracion || p.nombre}
+              {etiquetaEnvase(p.codigo)} · {p.inspiracion || p.nombre}
             </option>
           ))}
         </select>

@@ -1,3 +1,12 @@
+import {
+  etiquetaEnvase,
+  etiquetaCodigo,
+  conEnvase,
+  ENVASES,
+  volumen,
+  opcionesEnvase,
+  porFragancia,
+} from "@/lib/envases";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import {
@@ -54,7 +63,7 @@ function Encargos() {
   const nombreProd = (e: Encargo) => {
     const p = productos.find((x) => x.codigo === e.codigo);
     const n = p?.inspiracion || p?.nombre;
-    return [e.codigo, n].filter(Boolean).join(" · ");
+    return [etiquetaEnvase(e.codigo), n].filter(Boolean).join(" · ");
   };
 
   if (venta) return <VentaForm encargo={venta} onListo={() => setVenta(null)} />;
@@ -71,7 +80,7 @@ function Encargos() {
         {modo === "voz" ? (
           <>
             <p className="text-lg text-muted-foreground">
-              Ej: “Encargo de Carmen, M-12, en 17 mil”
+              Ej: “Encargo de Carmen, F-12, en 17 mil”
             </p>
             <VoiceCapture />
           </>
@@ -204,7 +213,7 @@ function Encargos() {
             {entregados.map((e) => (
               <li key={e.id} className="flex items-center justify-between rounded-2xl bg-card p-3">
                 <span>
-                  <b>{e.cliente}</b> · {e.codigo || "—"}
+                  <b>{e.cliente}</b> · {etiquetaEnvase(e.codigo) || "—"}
                 </span>
                 <button
                   onClick={() => intentar(() => actions.toggleEncargo(e.id))}
@@ -227,7 +236,9 @@ function FormEncargo({ onListo }: { onListo: () => void }) {
   const [codigo, setCodigo] = useState("");
   const [precio, setPrecio] = useState("");
   const c = codigo ? normCodigo(codigo) : "";
-  const prod = productos.find((x) => x.codigo === c);
+  const prod = [...porFragancia(productos).values()]
+    .flatMap(opcionesEnvase)
+    .find((x) => x.codigo === c);
   const sugerido = prod ? precioVenta({ ...prod, stock: 0 }, precios).precio : undefined;
 
   return (
@@ -266,7 +277,7 @@ function FormEncargo({ onListo }: { onListo: () => void }) {
         <input
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
-          placeholder="Ej: M-12"
+          placeholder="Ej: F-12"
           className="mt-1 h-14 w-full rounded-2xl border-2 border-input bg-background px-4 text-lg font-normal"
         />
         {prod && (
@@ -275,6 +286,21 @@ function FormEncargo({ onListo }: { onListo: () => void }) {
           </span>
         )}
       </label>
+      {volumen(c) && (
+        <div className="flex gap-2">
+          {ENVASES.map((ml) => (
+            <button
+              type="button"
+              key={ml}
+              aria-pressed={volumen(c) === ml}
+              onClick={() => setCodigo(etiquetaCodigo(conEnvase(c, ml)))}
+              className="min-h-11 flex-1 rounded-xl bg-secondary font-bold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            >
+              {ml} ml
+            </button>
+          ))}
+        </div>
+      )}
       <label className="block text-lg font-bold">
         Precio acordado
         <input

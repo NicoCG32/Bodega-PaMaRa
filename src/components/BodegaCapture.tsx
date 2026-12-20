@@ -1,3 +1,15 @@
+import {
+  codigoPerfume,
+  conEnvase,
+  ENVASES,
+  etiquetaCodigo,
+  etiquetaEnvase,
+  fragancia,
+  volumen,
+  porFragancia,
+  opcionesEnvase,
+  type Envase,
+} from "@/lib/envases";
 import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Camera, Loader2, Mic, Minus, Plus, Square, X } from "lucide-react";
@@ -6,7 +18,7 @@ import { intentar } from "@/lib/registro-ui";
 import { avisarMotor } from "@/lib/motor";
 import { interpretarBodega, transcribir, type ItemBodega } from "@/lib/ai.functions";
 import { escucharNativo, transcribirConRespaldo, type Escucha } from "@/lib/vozNativa";
-import { actions, esOtro, hoy, normCodigo, uid, useStore } from "@/lib/store";
+import { actions, esOtro, hoy, uid, useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 
 type Fila = {
@@ -69,14 +81,14 @@ export function BodegaCapture() {
   const otros = productos
     .filter(esOtro)
     .map((p) => p.nombre)
-    .filter(Boolean);
+    .filter((n) => n && !codigoPerfume(n));
 
   function agregar(items: ItemBodega[]) {
     setFilas((prev) => {
       let next = [...prev];
       for (const it of items) {
         if (!it.cantidad || it.cantidad < 1) continue;
-        const codigo = it.tipo === "perfume" && it.codigo ? normCodigo(it.codigo) : null;
+        const codigo = codigoPerfume(it.codigo ?? "") ?? codigoPerfume(it.nombre ?? "") ?? null;
         const nombre = (it.nombre ?? "").trim();
         if (!codigo && !nombre) continue;
         const clave = codigo ?? nombre.toLowerCase();
@@ -199,18 +211,35 @@ export function BodegaCapture() {
     );
   }
 
+  function elegirEnvase(fila: Fila, ml: Envase) {
+    const codigo = conEnvase(fila.codigo!, ml);
+    if (codigo === fila.codigo) return;
+    setFilas((prev) => {
+      const otras = prev.filter((f) => f !== fila);
+      if (otras.some((f) => f.codigo === codigo))
+        return otras.map((f) =>
+          f.codigo === codigo ? { ...f, cantidad: f.cantidad + fila.cantidad } : f,
+        );
+      return [...otras, { ...fila, codigo, clave: codigo }];
+    });
+  }
+
   function guardar() {
     if (guardando.current) return;
     guardando.current = true;
     const lista = filas.filter((f) => f.cantidad > 0);
+    const disponibles = [...porFragancia(productos).values()].flatMap(opcionesEnvase);
     const lineas = lista.map((f) => {
       const ex = f.codigo
-        ? productos.find((p) => p.codigo === f.codigo)
+        ? disponibles.find((p) => p.codigo === f.codigo)
         : productos.find((p) => esOtro(p) && p.nombre.toLowerCase() === f.nombre.toLowerCase());
       return {
         producto: ex ?? {
           codigo: f.codigo || `O-${uid()}`,
-          nombre: f.nombre,
+          nombre: f.codigo
+            ? productos.find((p) => p.codigo === fragancia(f.codigo!))?.nombre ||
+              etiquetaCodigo(fragancia(f.codigo))
+            : f.nombre,
           stock: 0,
           tipo: f.codigo ? ("perfume" as const) : ("otro" as const),
           fechaIngreso: hoy(),
@@ -272,7 +301,7 @@ export function BodegaCapture() {
 
   const ordenadas = [...filas].sort((a, b) => b.toque - a.toque);
   const total = filas.reduce((a, f) => a + f.cantidad, 0);
-  const etiqueta = (f: Fila) => f.codigo ?? f.nombre;
+  const etiqueta = (f: Fila) => (f.codigo ? etiquetaEnvase(f.codigo) : f.nombre);
 
   return (
     <div className="space-y-3 rounded-3xl bg-card p-4 shadow-soft">
@@ -325,7 +354,7 @@ export function BodegaCapture() {
           )}
           <p className="text-center text-sm text-muted-foreground">
             {grabando
-              ? "Di los códigos uno por uno: «H-17, H-15, H-17, aceite de argán…»"
+              ? "Di, por ejemplo, «F25 de 50 mililitros, H-17, aceite de argán…»"
               : "Revisa la lista y corrige con − y +"}
           </p>
           {pendientes > 0 && (
@@ -349,10 +378,19 @@ export function BodegaCapture() {
         ).map((f, i) => (
           <li
             key={f.clave}
-            className={`flex items-center gap-2 rounded-2xl p-2 ${!final && i === 0 ? "bg-success/15 ring-2 ring-success" : "bg-secondary"}`}
+            className={`flex flex-wrap items-center gap-2 rounded-2xl p-2 ${!final && i === 0 ? "bg-success/15 ring-2 ring-success" : "bg-secondary"}`}
           >
             <div className="min-w-0 flex-1 pl-2">
-              <p className="truncate text-xl font-extrabold">{etiqueta(f)}</p>
+              <p className="text-xl font-extrabold">
+                {f.codigo ? etiquetaCodigo(fragancia(f.codigo)) : f.nombre}
+              </p>
+              <p className="text-sm">
+                {f.codigo
+                  ? "Perfume · " +
+                    (productos.find((p) => p.codigo === fragancia(f.codigo!))?.inspiracion ||
+                      "Revisar código")
+                  : "Ropa y cosmética"}
+              </p>
               {!final && i === 0 && (
                 <p className="text-xs font-bold text-success">Recién agregado</p>
               )}
@@ -372,6 +410,20 @@ export function BodegaCapture() {
             >
               <Plus />
             </button>
+            {f.codigo && (
+              <div className="flex w-full gap-1">
+                {ENVASES.map((ml) => (
+                  <button
+                    key={ml}
+                    aria-pressed={volumen(f.codigo!) === ml}
+                    className="min-h-11 flex-1 rounded-xl bg-card font-bold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                    onClick={() => elegirEnvase(f, ml)}
+                  >
+                    {ml} ml
+                  </button>
+                ))}
+              </div>
+            )}
           </li>
         ))}
       </ul>

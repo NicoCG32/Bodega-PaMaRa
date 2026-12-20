@@ -1,3 +1,4 @@
+import { fragancia } from "./envases";
 import { aPublico, type ItemPublico } from "./boutique";
 import { IMAGENES_CATALOGO, type ImagenReferencia } from "./catalogo-imagenes";
 import { presentacionParaCodigo, type Presentacion } from "./presentaciones";
@@ -21,7 +22,7 @@ export type ArchivoCollage = { formato: FormatoCollage; archivo: File };
 
 export function perfumesParaCollage(productos: Producto[], precios?: Precios): PerfumeCollage[] {
   return aPublico(productos, precios).flatMap((p) => {
-    const referencia = IMAGENES_CATALOGO[p.codigo];
+    const referencia = IMAGENES_CATALOGO[fragancia(p.codigo)];
     return p.perfume && referencia ? [{ ...p, referencia }] : [];
   });
 }

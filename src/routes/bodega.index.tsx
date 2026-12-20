@@ -39,19 +39,19 @@ const ACCIONES = [
     id: "venta",
     icon: ShoppingBag,
     titulo: "Hice una venta",
-    ayuda: "Ej: “Vendí H-17 a María, pagó todo”",
+    ayuda: "Ej: “Vendí un F25 de 100 ml”",
   },
   {
     id: "fiado",
     icon: HandCoins,
     titulo: "Fiado o abono",
-    ayuda: "Ej: “Ana llevó M-02, abonó 5 mil”",
+    ayuda: "Ej: “Ana llevó F-02, abonó 5 mil”",
   },
   {
     id: "mercaderia",
     icon: PackagePlus,
     titulo: "Llegó mercadería",
-    ayuda: "Ej: “H-15, H-15, M-02”",
+    ayuda: "Ej: “H-15, F-25, F-61 de 20 ml”",
   },
 ] as const;
 

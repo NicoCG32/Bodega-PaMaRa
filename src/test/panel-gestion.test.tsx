@@ -140,7 +140,7 @@ describe("Panel visual interactivo", () => {
     const lista = within(
       screen.getByRole("region", { name: "Tus productos más vendidos" }),
     ).getAllByRole("listitem");
-    expect(lista[0]).toHaveTextContent("M-01");
+    expect(lista[0]).toHaveTextContent("F-01 · 100 ml");
     expect(screen.getByRole("progressbar", { name: "Cobertura de costos" })).toHaveAttribute(
       "aria-valuenow",
       "5",

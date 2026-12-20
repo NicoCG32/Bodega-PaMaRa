@@ -1,3 +1,4 @@
+import { codigoPerfume, etiquetaEnvase, fragancia } from "./envases";
 import { z } from "zod";
 import { PERFUMES } from "./perfumes";
 import type { State, Producto, Deuda, Encargo, Precios } from "./store";
@@ -78,7 +79,11 @@ const nombre = z.string().trim().min(1).max(160);
 const id = z.string().min(1).max(180);
 const dinero = z.number().int().min(0).max(1_000_000_000);
 const motivo = z.string().trim().min(3, "Escribe el motivo de la corrección.").max(500);
-const codigo = z.string().min(1).max(80);
+const codigo = z
+  .string()
+  .min(1)
+  .max(80)
+  .transform((c) => codigoPerfume(c) ?? c);
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const medioPago = z.enum(["efectivo", "transferencia", "sin_indicar"]);
 const datosCaja = z.object({
@@ -114,7 +119,15 @@ const lineas = z
     "Agrupa las unidades del mismo producto.",
   );
 const cuota = z.object({ id, monto: dinero.refine((n) => n > 0), fecha, pagada: z.boolean() });
-const preciosSchema = z.object({ base: dinero, recargoEncargo: dinero, descuentoRemate: dinero });
+const porEnvase = dinero.positive().optional();
+const preciosSchema = z.object({
+  ml20: porEnvase,
+  ml50: porEnvase,
+  ml100: porEnvase,
+  base: dinero,
+  recargoEncargo: dinero,
+  descuentoRemate: dinero,
+});
 const lineasCompra = z
   .array(
     z.object({
@@ -150,7 +163,10 @@ const producto = z.object({
 const encargo = z.object({
   id,
   cliente: nombre,
-  codigo: z.string().max(80),
+  codigo: z
+    .string()
+    .max(80)
+    .transform((c) => codigoPerfume(c) ?? c),
   nota: z.string().max(2000),
   entregado: z.boolean(),
   llego: z.boolean().optional(),
@@ -242,6 +258,12 @@ export const comandoSchema = z.discriminatedUnion("tipo", [
       .max(1_000_000)
       .refine((n) => n !== 0),
     motivo,
+  }),
+  z.object({
+    tipo: z.literal("asignarEnvase"),
+    origen: codigo,
+    destino: codigo,
+    cantidad: z.number().int().positive().max(1_000_000),
   }),
   z.object({ tipo: z.literal("producto"), producto, motivo: motivo.optional() }),
   z.object({ tipo: z.literal("borrarProducto"), codigo, motivo }),
@@ -372,17 +394,31 @@ export function aplicarComando(
   let movimiento = 0;
   const mover = (cod: string, delta: number, razon: string, ventaId?: string) => {
     if (!delta) return;
-    const referencia = PERFUMES.find(([codigo]) => codigo === cod);
+    const claveBase = fragancia(cod);
+    const referencia = PERFUMES.find(([codigo]) => codigo === claveBase);
+    const base = claveBase !== cod ? leer<Producto>("producto:" + claveBase) : undefined;
     const p = leer<Producto>(`producto:${cod}`) ?? {
       codigo: cod,
-      nombre: referencia ? `${referencia[1]} · ${referencia[2]}` : cod,
-      ...(referencia ? { inspiracion: referencia[1] } : {}),
+      nombre:
+        base?.nombre || (referencia ? `${referencia[1]} · ${referencia[2]}` : etiquetaEnvase(cod)),
+      ...(base
+        ? {
+            enBoutique: base.enBoutique,
+            foto: base.foto,
+            descripcion: base.descripcion,
+            notas: base.notas,
+            version: base.version,
+          }
+        : {}),
+      ...(referencia || base
+        ? { inspiracion: base?.inspiracion ?? referencia?.[1], tipo: "perfume" }
+        : {}),
       stock: 0,
     };
     const despues = p.stock + delta;
     if (!Number.isSafeInteger(despues) || despues < 0 || despues > 1_000_000)
       throw new Error(
-        `No hay existencias suficientes de ${cod}. Registra su llegada o crea un encargo.`,
+        `No hay existencias suficientes de ${etiquetaEnvase(cod)}. Registra su llegada o crea un encargo.`,
       );
     const m: MovimientoStock = {
       id: `${operacion.id}:${movimiento++}`,
@@ -397,7 +433,7 @@ export function aplicarComando(
     poner(`producto:${cod}`, {
       ...p,
       stock: despues,
-      ...(delta > 0 ? { fechaIngreso: dia } : { ultimaVenta: dia }),
+      ...(delta > 0 ? { fechaIngreso: dia } : ventaId ? { ultimaVenta: dia } : {}),
     });
     poner(`movimiento:${m.id}`, m);
   };
@@ -439,7 +475,7 @@ export function aplicarComando(
       claveDeuda(d.id),
       recalcularCuotas({
         ...d,
-        codigo: ls.map((x) => `${x.codigo} ×${x.cantidad}`).join(", "),
+        codigo: ls.map((x) => `${etiquetaEnvase(x.codigo)} ×${x.cantidad}`).join(", "),
         total,
         anulada,
       }),
@@ -603,7 +639,7 @@ export function aplicarComando(
         clienteId: cli.id,
         ventaId: id,
         cliente: cli.nombre,
-        codigo: c.lineas.map((x) => `${x.codigo} ×${x.cantidad}`).join(", "),
+        codigo: c.lineas.map((x) => `${etiquetaEnvase(x.codigo)} ×${x.cantidad}`).join(", "),
         total,
         abonos: c.abonoInicial
           ? [
@@ -620,8 +656,21 @@ export function aplicarComando(
         cuotas: c.cuotas,
         creada: dia,
       };
-      for (const l of c.lineas) mover(l.codigo, -l.cantidad, "Venta", id);
-      if (!leer(`cliente:${cli.id}`)) poner(`cliente:${cli.id}`, cli);
+      for (const l of c.lineas) {
+        if (
+          l.codigo.startsWith("O-") &&
+          codigoPerfume(leer<Producto>("producto:" + l.codigo)?.nombre ?? "")
+        )
+          throw new Error("Pasa este producto de ropa a perfumes antes de venderlo.");
+        mover(l.codigo, -l.cantidad, "Venta", id);
+      }
+      const mostrador = cli.id.startsWith("mostrador:");
+      if (
+        mostrador &&
+        (c.abonoInicial !== total || cli.nombre !== "Venta de mostrador" || cli.telefono)
+      )
+        throw new Error("Para dejar saldo pendiente, indica el cliente.");
+      if (!mostrador && !leer(`cliente:${cli.id}`)) poner(`cliente:${cli.id}`, cli);
       poner(`venta:${id}`, {
         id,
         clienteId: cli.id,
@@ -711,6 +760,11 @@ export function aplicarComando(
     }
     case "ingreso": {
       for (const { producto: p, cantidad } of c.productos) {
+        if (
+          (p.tipo === "otro" || p.codigo.startsWith("O-")) &&
+          (codigoPerfume(p.codigo) || codigoPerfume(p.nombre))
+        )
+          throw new Error("Este código corresponde a un perfume. Revisa la llegada.");
         if (!leer<Producto>(`producto:${p.codigo}`))
           poner(`producto:${p.codigo}`, { ...p, stock: 0 });
         mover(p.codigo, cantidad, "Llegada de mercadería");
@@ -738,6 +792,15 @@ export function aplicarComando(
     case "cliente":
       poner(`cliente:${c.cliente.id}`, c.cliente);
       break;
+    case "asignarEnvase": {
+      const origen = leer<Producto>("producto:" + c.origen);
+      const perfume = origen && codigoPerfume(origen.nombre);
+      if (!perfume || !c.origen.startsWith("O-") || perfume !== c.destino)
+        throw new Error("Revisa el código y el tamaño del perfume.");
+      mover(c.origen, -c.cantidad, "Clasificación de envase");
+      mover(c.destino, c.cantidad, "Clasificación de envase");
+      break;
+    }
     case "stock":
       mover(c.codigo, c.delta, c.motivo);
       break;
@@ -916,6 +979,7 @@ export function tituloComando(c: Comando): string {
     anularVenta: "Anular venta",
     anularDeuda: "Anular cuenta",
     cliente: "Guardar cliente",
+    asignarEnvase: "Asignar tamaño de perfume",
     stock: "Ajustar existencias",
     producto: "Guardar producto",
     borrarProducto: "Retirar producto",

@@ -1,3 +1,4 @@
+import { fragancia, etiquetaCodigo } from "@/lib/envases";
 import { ShoppingBag } from "lucide-react";
 import { useState } from "react";
 import monograma from "@/assets/pamara-monograma.webp";
@@ -27,7 +28,7 @@ export function ProductVisual({
       />
     );
 
-  const referencia = item.perfume ? IMAGENES_CATALOGO[item.codigo] : undefined;
+  const referencia = item.perfume ? IMAGENES_CATALOGO[fragancia(item.codigo)] : undefined;
   if (referencia && !fallidas.has(referencia.pequena))
     return (
       <div className={"catalog-artwork" + (ampliada ? " is-expanded" : "")}>
@@ -54,7 +55,7 @@ export function ProductVisual({
         />
         <div className="catalog-artwork-brand" aria-hidden="true">
           <img src={logoEditorial} alt="" width={240} height={196} loading="lazy" />
-          <span>{item.codigo}</span>
+          <span>{etiquetaCodigo(fragancia(item.codigo))}</span>
         </div>
         <div className="catalog-artwork-copy" aria-hidden="true">
           <span className="catalog-artwork-title">{referencia.nombre}</span>

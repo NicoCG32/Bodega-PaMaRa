@@ -1,3 +1,12 @@
+import {
+  codigoPerfume,
+  etiquetaCodigo,
+  etiquetaEnvase,
+  fragancia,
+  opcionesEnvase,
+  porFragancia,
+  volumen,
+} from "@/lib/envases";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import "@/collage.css";
 import { useEffect, useState } from "react";
@@ -76,7 +85,7 @@ const filtros = [
 
 const ordenar = (a: Producto, b: Producto) =>
   a.codigo.localeCompare(b.codigo, "es", { numeric: true }) || a.nombre.localeCompare(b.nombre);
-const titulo = (p: Producto) => (esOtro(p) ? p.nombre || "Sin nombre" : p.codigo);
+const titulo = (p: Producto) => (esOtro(p) ? p.nombre || "Sin nombre" : etiquetaEnvase(p.codigo));
 const detalle = (p: Producto) =>
   esOtro(p)
     ? p.categoria || ""
@@ -99,19 +108,27 @@ function Catalogo() {
   const [nuevo, setNuevo] = useState(false);
 
   const q = buscar.trim().toLowerCase();
-  const lista = productos
-    .filter((p) => (tipo === "otro" ? esOtro(p) : !esOtro(p)))
-    .filter((p) => tipo === "otro" || !f || p.codigo.startsWith(f + "-"))
-    .filter((p) => !!buscar.trim() || (vista === "casa" ? p.stock > 0 : p.stock <= 0))
-    .filter(
-      (p) =>
-        !q ||
-        [p.codigo, p.nombre, p.inspiracion, normCodigo(buscar)]
-          .slice(0, 3)
-          .some((x) => x?.toLowerCase().includes(q)) ||
-        p.codigo === normCodigo(buscar),
-    )
-    .sort(ordenar);
+  const grupos = [...porFragancia(productos).values()];
+  const disponible = (grupo: Producto[]) => grupo.some((p) => p.stock > 0);
+  const lista = grupos
+    .filter((grupo) => {
+      const p = grupo[0]!;
+      if (
+        (tipo === "otro") !== esOtro(p) ||
+        (tipo === "perfume" && f && !p.codigo.startsWith(f + "-"))
+      )
+        return false;
+      if (!q) return disponible(grupo) === (vista === "casa");
+      return (
+        fragancia(p.codigo) === fragancia(normCodigo(buscar)) ||
+        grupo.some((x) =>
+          [etiquetaEnvase(x.codigo), x.codigo, x.nombre, x.inspiracion].some((s) =>
+            s?.toLowerCase().includes(q),
+          ),
+        )
+      );
+    })
+    .sort((a, b) => ordenar(a[0]!, b[0]!));
 
   return (
     <div className="space-y-4">
@@ -152,7 +169,7 @@ function Catalogo() {
               const disp = productos.filter((p) => p.stock > 0 && !esOtro(p)).sort(ordenar);
               if (disp.length === 0) return alert("No hay perfumes en bodega para enviar.");
               const lineas = disp
-                .map((p) => `• ${p.codigo}${detalle(p) ? ` ${detalle(p)}` : ""}`)
+                .map((p) => `• ${etiquetaEnvase(p.codigo)}${detalle(p) ? ` ${detalle(p)}` : ""}`)
                 .join("\n");
               const msg = `¡Hola! 🌸 Te saluda PaMaRa AyN. Tengo disponibles para entrega inmediata:\n${lineas}\n\n¿Te interesa alguno? 💛`;
               window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
@@ -169,8 +186,8 @@ function Catalogo() {
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                ["casa", "🏠 Tengo en la casa", productos.filter((x) => x.stock > 0).length],
-                ["acabo", "📋 Se me acabó", productos.filter((x) => x.stock <= 0).length],
+                ["casa", "🏠 Tengo en la casa", grupos.filter(disponible).length],
+                ["acabo", "📋 Se me acabó", grupos.filter((g) => !disponible(g)).length],
               ] as const
             ).map(([k, label, n]) => (
               <button
@@ -188,7 +205,7 @@ function Catalogo() {
           <input
             value={buscar}
             onChange={(e) => setBuscar(e.target.value)}
-            placeholder="🔎 Buscar: H-17, Sauvage…"
+            placeholder="🔎 Buscar F25, H-17, Sauvage…"
             className="h-14 w-full rounded-2xl border-2 border-input bg-background px-4 text-lg"
           />
           <div className="grid grid-cols-2 gap-2">
@@ -237,8 +254,8 @@ function Catalogo() {
             </p>
           )}
           <ul className="space-y-3">
-            {lista.slice(0, 80).map((p) => (
-              <Tarjeta key={p.codigo} p={p} />
+            {lista.map((grupo) => (
+              <Tarjeta key={fragancia(grupo[0]!.codigo)} grupo={grupo} />
             ))}
           </ul>
         </>
@@ -247,7 +264,24 @@ function Catalogo() {
   );
 }
 
-function Tarjeta({ p }: { p: Producto }) {
+export function Tarjeta({ grupo }: { grupo: Producto[] }) {
+  const opciones = opcionesEnvase(grupo);
+  const [seleccion, setSeleccion] = useState(
+    () => grupo.find((x) => x.stock > 0)?.codigo ?? grupo[0]!.codigo,
+  );
+  const p = opciones.find((x) => x.codigo === seleccion) ?? grupo[0]!;
+  const corregir = esOtro(p) && p.stock > 0 ? codigoPerfume(p.nombre) : undefined;
+  function quitar() {
+    if (
+      p.stock < 1 ||
+      !window.confirm(`¿Quitar 1 de ${titulo(p)}? Quedarán ${p.stock - 1} en bodega.`)
+    )
+      return;
+    intentar(
+      () => actions.ajustarStock(p.codigo, -1, "Corrección de conteo"),
+      "Se quitó una unidad de bodega.",
+    );
+  }
   const { precios } = useStore();
   const [abierta, setAbierta] = useState(false);
   const [editar, setEditar] = useState(false);
@@ -272,7 +306,9 @@ function Tarjeta({ p }: { p: Producto }) {
     <li className={`rounded-3xl bg-card p-4 shadow-soft ${remate ? "ring-2 ring-accent" : ""}`}>
       <button onClick={() => setAbierta(!abierta)} className="w-full text-left">
         <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 truncate text-3xl font-extrabold">{titulo(p)}</p>
+          <p className="min-w-0 truncate text-3xl font-extrabold">
+            {esOtro(p) ? titulo(p) : etiquetaCodigo(fragancia(p.codigo))}
+          </p>
           <span
             className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${remate ? "bg-accent text-accent-foreground" : p.stock > 0 ? "bg-success text-success-foreground" : "bg-secondary text-muted-foreground"}`}
           >
@@ -282,11 +318,55 @@ function Tarjeta({ p }: { p: Producto }) {
         {detalle(p) && <p className="truncate text-lg text-muted-foreground">{detalle(p)}</p>}
         <p className="mt-1 text-2xl font-extrabold text-primary">{clp(v.precio)}</p>
       </button>
+      {opciones.length > 1 && (
+        <div className="mt-3 flex gap-1.5" role="group" aria-label="Tamaño del perfume">
+          {opciones.map((op) => (
+            <button
+              key={op.codigo}
+              aria-pressed={p.codigo === op.codigo}
+              onClick={() => {
+                setSeleccion(op.codigo);
+                setAnuncio(false);
+              }}
+              className="min-h-14 flex-1 rounded-xl bg-secondary font-bold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            >
+              {volumen(op.codigo)} ml
+              <small className="block font-normal">
+                {op.stock ? op.stock + " en casa" : "A pedido"}
+              </small>
+            </button>
+          ))}
+        </div>
+      )}
+      {corregir && (
+        <button
+          className="mt-3 min-h-12 w-full rounded-2xl bg-secondary p-2 font-bold"
+          onClick={() => {
+            if (
+              window.confirm(
+                `¿Pasar las ${p.stock} unidades de “${p.nombre}” a ${etiquetaEnvase(corregir)}? Se quitarán de ropa y cosmética.`,
+              )
+            )
+              intentar(
+                () =>
+                  actions.ejecutar({
+                    tipo: "asignarEnvase",
+                    origen: p.codigo,
+                    destino: corregir,
+                    cantidad: p.stock,
+                  }),
+                "Unidades trasladadas a perfumes.",
+              );
+          }}
+        >
+          Pasar a perfumes · {etiquetaEnvase(corregir)}
+        </button>
+      )}
       <div className="mt-3 flex items-center gap-3">
         <button
-          onClick={() => setVenta(true)}
+          onClick={quitar}
           disabled={p.stock <= 0}
-          aria-label="Registrar venta de este producto"
+          aria-label={"Quitar una unidad de " + titulo(p)}
           className="flex h-16 w-20 shrink-0 items-center justify-center rounded-2xl bg-secondary disabled:opacity-40"
         >
           <Minus className="size-8" />
@@ -301,12 +381,21 @@ function Tarjeta({ p }: { p: Producto }) {
           onClick={() =>
             intentar(() => actions.ajustarStock(p.codigo, 1), "Llegada guardada en este teléfono.")
           }
+          disabled={!!corregir}
           aria-label="Llegó uno (sumar uno)"
-          className="flex h-16 w-20 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground"
+          className="flex h-16 w-20 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground disabled:opacity-40"
         >
           <Plus className="size-8" />
         </button>
       </div>
+      {p.stock > 0 && !corregir && (
+        <button
+          className="mt-3 min-h-12 w-full rounded-2xl bg-success font-bold text-success-foreground"
+          onClick={() => setVenta(true)}
+        >
+          Registrar venta{volumen(p.codigo) ? " · " + volumen(p.codigo) + " ml" : ""}
+        </button>
+      )}
       <button
         onClick={() => setAbierta(!abierta)}
         className="mt-2 min-h-11 w-full rounded-2xl text-base font-bold text-muted-foreground"
@@ -325,7 +414,8 @@ function Tarjeta({ p }: { p: Producto }) {
             </p>
           )}
           <p className="text-muted-foreground">
-            {p.precio ? "Precio propio" : "Precio general"}: {clp(v.base)}
+            {p.precio ? "Precio propio" : esOtro(p) ? "Precio general" : "Precio por tamaño"}:{" "}
+            {clp(v.base)}
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -335,7 +425,9 @@ function Tarjeta({ p }: { p: Producto }) {
               <Pencil className="size-5" /> Editar / precio
             </button>
             <button
-              onClick={() => intentar(() => actions.toggleBoutique(p.codigo))}
+              onClick={() =>
+                intentar(() => actions.upsertProducto({ ...p, enBoutique: p.enBoutique === false }))
+              }
               aria-pressed={p.enBoutique !== false}
               className={`min-h-14 rounded-2xl font-bold ${p.enBoutique !== false ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"}`}
             >
@@ -351,7 +443,7 @@ function Tarjeta({ p }: { p: Producto }) {
             </button>
           )}
           {anuncio && (
-            <PanelAnuncio texto={anuncioIndividual(p)} onClose={() => setAnuncio(false)} />
+            <PanelAnuncio texto={anuncioIndividual(p, precios)} onClose={() => setAnuncio(false)} />
           )}
           <VersionesRegistro clave={`producto:${p.codigo}`} />
         </div>
@@ -370,7 +462,9 @@ function Editor({
   onClose: () => void;
 }) {
   const { productos } = useStore();
-  const [codigo, setCodigo] = useState(p && !esOtro(p) ? p.codigo : "");
+  const [codigo, setCodigo] = useState(
+    p && !esOtro(p) ? etiquetaCodigo(fragancia(p.codigo)) + " " + volumen(p.codigo) + " ml" : "",
+  );
   const [nombre, setNombre] = useState(p?.nombre ?? "");
   const [inspiracion, setInspiracion] = useState(p?.inspiracion ?? "");
   const [version, setVersion] = useState(p?.version ?? "");
@@ -383,7 +477,7 @@ function Editor({
   const [vista, setVista] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [versiones] = useState(() => capturarVersiones(`producto:${p?.codigo ?? ""}`));
-  const [motivoStock, setMotivoStock] = useState("");
+  const cambioStock = p && Number(stock) !== p.stock;
   useEffect(() => {
     if (foto && !vista) void verFoto(foto).then(setVista);
   }, [foto, vista]);
@@ -434,7 +528,10 @@ function Editor({
     if (subiendo) return alert("Espera un momento, la foto se está subiendo.");
     if (tipo === "perfume") {
       const c = normCodigo(codigo);
-      if (!/^[HMT]-\d+$/.test(c)) return alert("Escribe un código como H-05, M-12 o T-03.");
+      if (!codigoPerfume(c))
+        return alert(
+          "Escribe un código como F-25, H-05 o T-03 y, si corresponde, su tamaño en ml.",
+        );
       if (p && c !== p.codigo)
         return alert(
           "El código identifica su historial. Crea otro producto para usar un código diferente.",
@@ -442,11 +539,15 @@ function Editor({
       key = c;
     } else {
       if (!nombre.trim()) return alert("Escribe el nombre del producto.");
+      if (!p && codigoPerfume(nombre))
+        return alert("Es un código de perfume. Búscalo en Perfumes para ajustar sus unidades.");
       if (!key) key = "O-" + uid();
     }
     const hoyStr = new Date().toISOString().slice(0, 10);
     if (!p && productos.some((x) => x.codigo === key))
       return alert("Este producto ya existe. Abre su ficha y elige Editar.");
+    if (cambioStock && !window.confirm(`¿Cambiar ${titulo(p)} de ${p.stock} a ${st} unidades?`))
+      return;
     const ok = intentar(
       () =>
         actions.upsertProducto(
@@ -468,7 +569,7 @@ function Editor({
             enBoutique: p?.enBoutique,
           },
           p ? versiones : undefined,
-          motivoStock.trim() || undefined,
+          cambioStock ? "Corrección de conteo" : undefined,
         ),
       "Producto guardado en este teléfono.",
     );
@@ -485,7 +586,7 @@ function Editor({
           <input
             value={codigo}
             onChange={(e) => setCodigo(e.target.value)}
-            placeholder="Código, ej: H-17"
+            placeholder="Código, ej. F25 50 ml"
             className={campo}
             autoFocus
           />
@@ -537,7 +638,7 @@ function Editor({
       />
       <div className="grid grid-cols-2 gap-2">
         <label className="text-sm font-bold text-muted-foreground">
-          Precio propio (vacío = general)
+          Precio propio (opcional)
           <input
             value={precio}
             onChange={(e) => setPrecio(e.target.value)}
@@ -556,25 +657,15 @@ function Editor({
           />
         </label>
       </div>
-      {p && Number(stock) !== p.stock && (
-        <label className="block font-semibold">
-          Motivo del ajuste de existencias
-          <textarea
-            className={campo + " h-auto py-3"}
-            minLength={3}
-            maxLength={500}
-            value={motivoStock}
-            onChange={(e) => setMotivoStock(e.target.value)}
-          />
-        </label>
-      )}
       <div className="flex gap-2">
         {p && (
           <button
             onClick={() => {
-              const motivo = prompt(
-                "Motivo para retirar este producto (debe tener cero existencias):",
-              );
+              const motivo = window.confirm(
+                "¿Retirar " + titulo(p) + " del catálogo? Se conservará su historial.",
+              )
+                ? "Retiro de catálogo"
+                : null;
               if (
                 motivo !== null &&
                 intentar(

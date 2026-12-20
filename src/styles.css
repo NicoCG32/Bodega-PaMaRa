@@ -764,6 +764,36 @@
   font-size: 13px;
   font-weight: 600;
 }
+.envases {
+  display: flex;
+  gap: 3px;
+  margin-top: 14px;
+  padding: 3px;
+  background: var(--muted);
+  border-radius: 8px;
+}
+.envases button {
+  flex: 1;
+  min-height: 40px;
+  color: var(--muted-foreground);
+  font-size: clamp(10px, 1vw, 13px);
+  line-height: 1.2;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.envases button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--card);
+  font-weight: 600;
+  box-shadow: 0 1px 4px #42203420;
+  outline: 1px solid var(--border);
+}
+.envases button:focus-visible {
+  outline: 2px solid var(--primary);
+}
+.boutique-sheet .envases button {
+  font-size: 14px;
+}
 .add-to-list {
   display: flex;
   align-items: center;

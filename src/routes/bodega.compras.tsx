@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "@/lib/envases";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { CompraForm } from "@/components/CompraForm";
@@ -83,7 +84,7 @@ function ComprasDisponibles() {
             <ul>
               {c.lineas.map((l) => (
                 <li key={l.codigo}>
-                  {l.cantidad} × {l.codigo} · {l.nombre} · {clp(l.costo)} por unidad
+                  {l.cantidad} × {etiquetaEnvase(l.codigo)} · {l.nombre} · {clp(l.costo)} por unidad
                 </li>
               ))}
             </ul>

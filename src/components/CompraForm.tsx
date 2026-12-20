@@ -1,3 +1,4 @@
+import { etiquetaEnvase, opcionesEnvase, porFragancia } from "@/lib/envases";
 import { useRef, useState } from "react";
 import { actions, clp, hoy, useStore } from "@/lib/store";
 import { capturarVersiones } from "@/lib/cloudSync";
@@ -5,7 +6,8 @@ import { campoRegistro, intentar } from "@/lib/registro-ui";
 import type { Compra } from "@/lib/registro";
 
 export function CompraForm({ compra, onListo }: { compra?: Compra; onListo: () => void }) {
-  const { productos, costos = [] } = useStore();
+  const { productos: inventario, costos = [] } = useStore();
+  const productos = [...porFragancia(inventario).values()].flatMap(opcionesEnvase);
   const [lineas, setLineas] = useState(
     () =>
       compra?.lineas.map((l) => ({
@@ -121,12 +123,12 @@ export function CompraForm({ compra, onListo }: { compra?: Compra; onListo: () =
               <option value="">Selecciona un producto</option>
               {!productos.some((p) => p.codigo === l.codigo) && l.codigo && (
                 <option value={l.codigo}>
-                  {l.codigo} · {l.nombre}
+                  {etiquetaEnvase(l.codigo)} · {l.nombre}
                 </option>
               )}
               {productos.map((p) => (
                 <option key={p.codigo} value={p.codigo}>
-                  {p.codigo} · {p.inspiracion || p.nombre}
+                  {etiquetaEnvase(p.codigo)} · {p.inspiracion || p.nombre}
                 </option>
               ))}
             </select>

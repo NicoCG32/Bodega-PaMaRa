@@ -1,3 +1,4 @@
+import { Tarjeta } from "@/routes/bodega.stock";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VentaForm } from "@/components/VentaForm";
@@ -164,7 +165,17 @@ describe("Registro y resumen desde sus controles", () => {
     expect(screen.getByRole("textbox", { name: /Recargo por encargo/ })).toHaveValue("2500");
     fireEvent.click(screen.getByRole("button", { name: "Guardar precios" }));
     expect(despachar).toHaveBeenLastCalledWith(
-      { tipo: "precios", precios: { base: 9000, recargoEncargo: 2500, descuentoRemate: 1000 } },
+      {
+        tipo: "precios",
+        precios: {
+          ml20: 7000,
+          ml50: 12000,
+          ml100: 17000,
+          base: 9000,
+          recargoEncargo: 2500,
+          descuentoRemate: 1000,
+        },
+      },
       { "precios:tienda": 2 },
     );
   });
@@ -180,7 +191,17 @@ describe("Registro y resumen desde sus controles", () => {
     expect(screen.getByRole("textbox", { name: /Precio general/ })).toHaveValue("9500");
     fireEvent.click(screen.getByRole("button", { name: "Guardar precios" }));
     expect(despachar).toHaveBeenLastCalledWith(
-      { tipo: "precios", precios: { base: 9500, recargoEncargo: 2000, descuentoRemate: 3000 } },
+      {
+        tipo: "precios",
+        precios: {
+          ml20: 7000,
+          ml50: 12000,
+          ml100: 17000,
+          base: 9500,
+          recargoEncargo: 2000,
+          descuentoRemate: 3000,
+        },
+      },
       { "precios:tienda": 1 },
     );
   });
@@ -251,6 +272,42 @@ describe("Registro y resumen desde sus controles", () => {
     fireEvent.change(screen.getByLabelText("Cuenta a abonar"), { target: { value: "cuenta-B" } });
     fireEvent.click(screen.getByRole("button", { name: "Sí, guardar" }));
     expect(despachar).toHaveBeenCalledWith({ tipo: "abono", deudaId: "cuenta-B", monto: 1000 });
+  });
+  it("el menos solo ajusta tras confirmar, sin venta, cliente ni fecha de venta", () => {
+    const confirmar = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    render(<Tarjeta grupo={[{ codigo: "H-01", stock: 3, nombre: "Perfume" }]} />);
+    const quitar = screen.getByRole("button", { name: /Quitar una unidad/ });
+    fireEvent.click(quitar);
+    expect(despachar).not.toHaveBeenCalled();
+    fireEvent.click(quitar);
+    expect(confirmar).toHaveBeenCalledWith(expect.stringContaining("Quedarán 2"));
+    expect(despachar).toHaveBeenCalledTimes(1);
+    const s = estadoDesdeRegistros(registros);
+    expect(s.productos[0]?.stock).toBe(2);
+    expect(s.productos[0]?.ultimaVenta).toBeUndefined();
+    expect(s.ventas).toHaveLength(0);
+    expect(s.movimientos?.[0]).toMatchObject({ antes: 3, despues: 2, delta: -1 });
+  });
+  it("vende F25 de 50 ml sin datos personales y actualiza solo ese envase", () => {
+    registros = ["M-25", "M-25-50ML"].map((codigo) => ({
+      clave: "producto:" + codigo,
+      revision: 1,
+      eliminado: false,
+      datos: { codigo, nombre: "Burberry Her", stock: 3 },
+    }));
+    fijar(estadoDesdeRegistros(registros));
+    render(<VentaForm productoInicial="F25" onListo={vi.fn()} />);
+    expect(screen.getByText("Total $17.000")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /50 ml/ }));
+    expect(screen.getByText("Total $12.000")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar venta" }));
+    const s = estadoDesdeRegistros(registros);
+    expect(s.clientes).toHaveLength(0);
+    expect(s.ventas?.[0]?.total).toBe(12000);
+    expect(s.productos.map((x) => x.stock)).toEqual([3, 2]);
   });
   it("guarda una venta completa una sola vez ante doble envío", () => {
     render(<VentaForm productoInicial="H-01" onListo={vi.fn()} />);

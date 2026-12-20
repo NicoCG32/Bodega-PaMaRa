@@ -1,3 +1,4 @@
+import { etiquetaEnvase } from "./envases";
 import logoPaMaRa from "@/assets/pamara-editorial-logo.webp";
 import { LOGO_PARFUMS } from "./presentaciones";
 import { clp } from "./store";
@@ -190,9 +191,9 @@ async function dibujar(
       const font = w > 400 ? 38 : 29;
       ctx.fillStyle = "#f8f4edee";
       ctx.beginPath();
-      ctx.roundRect(x + pad, y + pad, 83, 32, 16);
+      ctx.roundRect(x + pad, y + pad, 158, 32, 16);
       ctx.fill();
-      texto(ctx, p.codigo, x + pad + 12, y + pad + 23, 65, 19, plum, sans, 800);
+      texto(ctx, etiquetaEnvase(p.codigo), x + pad + 12, y + pad + 23, 134, 18, plum, sans, 800);
       const conPrecio = opciones.mostrarPrecios && p.precio !== null;
       const base = y + h - pad - (conPrecio ? 40 : 0);
       nombrePerfume(ctx, p.referencia.nombre, x + pad, base - 32, w - 2 * pad, font);

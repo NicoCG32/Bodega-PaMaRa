@@ -1,3 +1,5 @@
+import { normCodigo, volumen, porFragancia, opcionesEnvase } from "./envases";
+export { normCodigo } from "./envases";
 import { useSyncExternalStore } from "react";
 import { PERFUMES } from "./perfumes";
 import type {
@@ -99,7 +101,8 @@ export function resumenBodega(productos: Producto[]) {
 
 /** Out-of-stock products with pending orders or a recent sale. */
 export function reposicion(productos: Producto[], encargos: Encargo[]) {
-  return productos
+  return [...porFragancia(productos).values()]
+    .flatMap(opcionesEnvase)
     .filter((p) => p.stock === 0)
     .map((p) => {
       const pedidos = encargos.filter(
@@ -113,8 +116,17 @@ export function reposicion(productos: Producto[], encargos: Encargo[]) {
 }
 
 /** Montos fijos en pesos que la dueña ajusta en Ajustes. */
-export type Precios = { base: number; recargoEncargo: number; descuentoRemate: number };
+export type Precios = {
+  ml20?: number | undefined;
+  ml50?: number | undefined;
+  ml100?: number | undefined;
+  base: number;
+  recargoEncargo: number;
+  descuentoRemate: number;
+};
+export const PRECIOS_ENVASE = { ml20: 7000, ml50: 12000, ml100: 17000 };
 export const PRECIOS_INICIALES: Precios = {
+  ...PRECIOS_ENVASE,
   base: 15000,
   recargoEncargo: 2000,
   descuentoRemate: 3000,
@@ -123,7 +135,8 @@ export const PRECIOS_INICIALES: Precios = {
 export type EstadoVenta = "stock" | "remate" | "encargo";
 /** Precio para la clienta: precio propio del producto (o el general) ± monto fijo según estado. */
 export function precioVenta(p: Producto, cfg: Precios = PRECIOS_INICIALES) {
-  const base = p.precio || cfg.base;
+  const ml = volumen(p.codigo);
+  const base = p.precio || (ml ? (cfg[`ml${ml}`] ?? PRECIOS_ENVASE[`ml${ml}`]) : cfg.base);
   const estado: EstadoVenta = p.stock <= 0 ? "encargo" : enRemate(p) ? "remate" : "stock";
   const precio =
     estado === "encargo"
@@ -240,15 +253,6 @@ export function proximaCuota(d: Deuda): Cuota | null {
       .sort((a, b) => a.fecha.localeCompare(b.fecha))
       .map((c) => ({ ...c, monto: c.monto - (c.abonado ?? 0) }))[0] ?? null
   );
-}
-
-export function normCodigo(c: string) {
-  const m = c
-    .toUpperCase()
-    .replace(/\s/g, "")
-    .match(/^([HMTFJ])-?(\d{1,3})$/);
-  const letra = m ? (({ F: "M", J: "T" } as Record<string, string>)[m[1] ?? ""] ?? m[1]) : "";
-  return m ? `${letra}-${(m[2] ?? "").padStart(2, "0")}` : c.toUpperCase().trim();
 }
 
 let enviar: (comando: Comando, versiones?: Record<string, number>) => string = () => {
